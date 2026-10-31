@@ -19,9 +19,9 @@ the rules for keeping them ordered are in [README](../README.md#version-manageme
   require, the spread, or the `version` key — any of which drops the whole static config
   or desynchronizes the native version from the OTA manifest version that native boot
   compares against.
-- `npm run bundle:react-native` writes `out/<platform>/HelloPear/app.bundle` plus
+- `npm run bundle:react-native` writes `out/<platform>/super-trump-furlas/app.bundle` plus
   assets. React Native bundles are architecture-agnostic within a platform, which is why
-  `npm run build` passes the same `out/ios/HelloPear` directory to `--ios-arm64`,
+  `npm run build` passes the same `out/ios/super-trump-furlas` directory to `--ios-arm64`,
   `--ios-arm64-simulator` and `--ios-x64-simulator`.
 - `pear-build` copies each app directory selected by a `--<host>` flag: it
   mirrors `dirname(<path>)` with prefix `/<basename(<path>)>` into
@@ -34,7 +34,7 @@ the rules for keeping them ordered are in [README](../README.md#version-manageme
   `ERR_INVALID_APP_NAME`. The worker's name must still match the deployed directory
   (`/by-arch/<host>/app/<name>`).
 - The Deployment Directory here is `dist/`, inside the project. It cannot nest inside
-  itself — `pear-build` mirrors `out/<platform>/HelloPear`, never the project root — but
+  itself — `pear-build` mirrors `out/<platform>/super-trump-furlas`, never the project root — but
   `dist` is **also Expo's default `expo export --output-dir`**, which is why `.gitignore`
   lists it twice (lines 11 and 15). Never run `expo export` here without
   `--output-dir`, and treat `dist/` as disposable: a stale one holds an old

@@ -36,7 +36,7 @@ npm run android              # expo run:android
 npm run production:ios       # expo run:ios --configuration Release
 npm run production:android   # expo run:android --variant release
 npm run prebuild             # expo prebuild — regenerates ios/ and android/
-npm run bundle:react-native  # RN bundles → out/<platform>/HelloPear/
+npm run bundle:react-native  # RN bundles → out/<platform>/super-trump-furlas/
 npm run build                # pear-build → dist/ (includes pear.json)
 npm run update               # bundle:bare && bundle:react-native && build
 npm run lint                 # lunte
@@ -98,8 +98,8 @@ tarballs or replacing the specs.
 - `pear.json` `updates.minver` ↔ `pear-mobile`'s `_skipUpdate()`, which reads it from
   the drive root and skips the OTA when the running version is lower. The key is
   lowercase `minver` in the code; see `agent_docs/updates.md` before touching it
-- App identity is one chain: `package.json#productName` (`HelloPear`) ↔ the
-  `out/<platform>/HelloPear` output dirs in `bundle:react-native` ↔ the directory
+- App identity is one chain: `package.json#productName` (`super-trump-furlas`) ↔ the
+  `out/<platform>/super-trump-furlas` output dirs in `bundle:react-native` ↔ the directory
   basename passed to each `pear-build --<host>` flag ↔ `by-arch/<host>/app/<name>/` in
   the Deployment Directory ↔ the `name` argv the updater uses to find its payload.
   `pear-build` validates app basenames against the package identity; the worker's

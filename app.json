@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "Hello Pear React Native",
-    "slug": "hello-pear-react-native",
+    "name": "super-trump-furlas",
+    "slug": "super-trump-furlas",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -23,7 +23,7 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.anonymous.hello-pear-react-native"
+      "bundleIdentifier": "com.furlany.supertrumpfurlas"
     },
     "android": {
       "adaptiveIcon": {
@@ -31,7 +31,7 @@
         "backgroundColor": "#ffffff"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.anonymous.hellopearreactnative"
+      "package": "com.furlany.supertrumpfurlas"
     },
     "web": {
       "favicon": "./assets/favicon.png"

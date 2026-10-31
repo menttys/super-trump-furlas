@@ -55,7 +55,7 @@ needs at least native version X."
 - The swap is `fsx.swap(<next>/by-arch/<host>/app/<name>, <persistent>/pear-runtime/ota)`
   — a directory swap, not a file copy.
 - **The manifest is written on the device, not shipped.** `pear-build` copies
-  `--package` to the _drive root_; `dist/by-arch/<host>/app/HelloPear/` contains only
+  `--package` to the _drive root_; `dist/by-arch/<host>/app/super-trump-furlas/` contains only
   `app.bundle`. `pear-mobile` hooks the updater's `updated` event and copies the drive's
   `/package.json` into the staged app directory, so the manifest travels with the bundle
   into `pear-runtime/ota/`. Native boot requires **both** files, so a change to

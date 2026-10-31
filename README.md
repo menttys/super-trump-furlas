@@ -1,4 +1,4 @@
-# hello-pear-react-native <a name="hello-pear-react-native"></a>
+# super-trump-furlas <a name="super-trump-furlas"></a>
 
 > Pear Hello World for React Native on mobile with `pear-mobile`
 
@@ -352,16 +352,16 @@ dist/
   package.json
   pear.json
   by-arch/
-    ios-arm64/app/HelloPear/app.bundle
-    ios-arm64-simulator/app/HelloPear/app.bundle
-    ios-x64-simulator/app/HelloPear/app.bundle
-    android-arm64/app/HelloPear/app.bundle
+    ios-arm64/app/super-trump-furlas/app.bundle
+    ios-arm64-simulator/app/super-trump-furlas/app.bundle
+    ios-x64-simulator/app/super-trump-furlas/app.bundle
+    android-arm64/app/super-trump-furlas/app.bundle
 ```
 
 The `build` script passes `--config ./pear.json` to `pear-build`, which copies it verbatim to `dist/pear.json` alongside `package.json`. This includes `updates.minver` and any [multisig config][pear-multisig-config]; editing the `multisig` block derives a different production key, editing `minver` does not.
 
 > [!IMPORTANT]
-> The `HelloPear` leaf is `package.json` `productName`, and it must match in three places: the `out/<platform>/HelloPear` paths in `bundle:react-native`, the directory basename passed to each `pear-build --<host>` flag, and the name the app passes into the worker. `pear-build` validates the app basename against the package identity, but the worker's name must still match: the updater looks for exactly `/by-arch/<host>/app/<productName>`.
+> The `super-trump-furlas` leaf is `package.json` `productName`, and it must match in three places: the `out/<platform>/super-trump-furlas` paths in `bundle:react-native`, the directory basename passed to each `pear-build --<host>` flag, and the name the app passes into the worker. `pear-build` validates the app basename against the package identity, but the worker's name must still match: the updater looks for exactly `/by-arch/<host>/app/<productName>`.
 
 `dist/` is then a Deployment Directory in the standard `package.json` + `by-arch/<host>/app` shape:
 
