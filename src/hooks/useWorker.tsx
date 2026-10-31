@@ -22,7 +22,7 @@ export type UpdateStatus =
 
 export type WorkerRequest =
   | { type: 'createGame'; ref: string; name: string; playerName: string; cards?: HandCard[] }
-  | { type: 'join'; invite: string }
+  | { type: 'join'; invite: string; playerName: string }
   | { type: 'add'; gameId: string; key: string; value: string; file?: string }
   | { type: 'remove'; gameId: string; key: string }
   | { type: 'getFile'; gameId: string; key: string }

@@ -2,39 +2,38 @@ import { LinearGradient } from 'expo-linear-gradient'
 import { StatusBar } from 'expo-status-bar'
 import { useNavigation } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { FlatList, Image, Platform, Pressable, Text, TextInput, View } from 'react-native'
+import { useCallback, useMemo } from 'react'
+import { FlatList, Image, Platform, Pressable, Text, View } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { GAME_CARD_HEIGHT, GameCard } from '@/components/GameCard'
 import { useWorker, type WorkerGame } from '@/hooks/useWorker'
-import { GamesRoutes } from '@/navigation/routes'
-import { GamesStackParamList } from '@/navigation/types/navigation'
+import { GamesRoutes, RootRoutes } from '@/navigation/routes'
+import { GamesStackParamList, RootStackParamList } from '@/navigation/types/navigation'
 import { toGameCard } from '@/utils/gameCard'
 
 import { version } from '../../../package.json'
 
 export function Home() {
   const { theme } = useUnistyles()
-  const { update, send, games, joining: joiningGame, error } = useWorker()
+  const { update, send, games } = useWorker()
   const { status } = update
   const applying = status === 'applying' || status === 'applied'
-  const [joining, setJoining] = useState(false)
-  const [inviteInput, setInviteInput] = useState('')
   const navigation = useNavigation<StackNavigationProp<GamesStackParamList, GamesRoutes.HOME>>()
-  // Ids known when a join starts, so the game that appears afterwards is the joined one
-  const knownIds = useRef<Set<string> | null>(null)
-
-  useEffect(() => {
-    if (!knownIds.current) return
-    const joined = games.find(({ id }) => !knownIds.current?.has(id))
-    if (!joined) return
-    knownIds.current = null
-    navigation.navigate(GamesRoutes.PLAY, { gameId: joined.id })
-  }, [games, navigation])
+  const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
 
   // The worker lists games in the order they were created or joined here, so reverse for newest first
   const orderedGames = useMemo(() => [...games].reverse(), [games])
+
+  const stats = useMemo(() => {
+    const results = orderedGames.map((game) => toGameCard(game).result).filter((r) => r !== 'none')
+    const streakEnd = results.findIndex((r) => r !== 'won')
+    return {
+      won: results.filter((r) => r === 'won').length,
+      lost: results.filter((r) => r === 'lost').length,
+      streak: streakEnd === -1 ? results.length : streakEnd
+    }
+  }, [orderedGames])
 
   const keyExtractor = useCallback(({ id }: WorkerGame) => id, [])
 
@@ -47,10 +46,6 @@ export function Home() {
     [theme.spacing.xs]
   )
 
-  useEffect(() => {
-    if (error?.action === 'join') knownIds.current = null
-  }, [error])
-
   const updateMessage =
     status === 'updating'
       ? 'Updating...'
@@ -62,15 +57,6 @@ export function Home() {
             ? update.message || 'Update failed'
             : null
 
-  const join = () => {
-    const trimmed = inviteInput.trim()
-    if (!trimmed) return
-    knownIds.current = new Set(games.map(({ id }) => id))
-    send({ type: 'join', invite: trimmed })
-    setInviteInput('')
-    setJoining(false)
-  }
-
   return (
     <LinearGradient
       colors={[theme.colors.gradientStart, theme.colors.gradientEnd]}
@@ -79,12 +65,24 @@ export function Home() {
       style={styles.container}
     >
       <View style={styles.header}>
-        <Image source={require('../../../assets/png/illustrations/logo.png')} style={styles.logo} />
-        <Text style={styles.title}>Super Trunfo</Text>
-        <Text style={styles.subtitle}>
-          Make a deck from your own photos, pick a card, and reveal together. Phone to phone, with
-          no server and no account.
-        </Text>
+        <View style={styles.titleRow}>
+          <Image
+            source={require('../../../assets/png/illustrations/logo.png')}
+            style={styles.logo}
+          />
+          <Text style={styles.title}>Your games</Text>
+          <Pressable
+            accessibilityLabel='Join with an invite'
+            onPress={() => rootNavigation.navigate(RootRoutes.JOIN_GAME)}
+            style={({ pressed }) => styles.joinButton(pressed)}
+          >
+            <Image
+              source={require('../../../assets/png/icons/anchor.png')}
+              style={[styles.joinIcon, { tintColor: theme.colors.onPrimary }]}
+            />
+            <Text style={styles.joinButtonText}>Join</Text>
+          </Pressable>
+        </View>
 
         {updateMessage && (
           <View style={styles.updateRow}>
@@ -103,33 +101,22 @@ export function Home() {
           </View>
         )}
 
-        {joining ? (
-          <View style={styles.joinRow}>
-            <TextInput
-              autoCapitalize='none'
-              autoCorrect={false}
-              autoFocus
-              onChangeText={setInviteInput}
-              onSubmitEditing={join}
-              placeholder='Paste invite'
-              placeholderTextColor={theme.colors.textMuted}
-              style={styles.input}
-              value={inviteInput}
-            />
-            <Pressable onPress={join} style={({ pressed }) => styles.joinButton(pressed)}>
-              <Text style={styles.joinButtonText}>Join</Text>
-            </Pressable>
+        <View style={styles.stats}>
+          <View style={styles.stat(theme.colors.winSoft, theme.colors.winBorder)}>
+            <Text style={styles.statValue(theme.colors.win)}>{stats.won}</Text>
+            <Text style={styles.statLabel}>Won</Text>
           </View>
-        ) : (
-          <Pressable onPress={() => setJoining(true)} style={styles.inviteButton}>
-            <Text style={styles.inviteButtonText}>Join with an invite</Text>
-          </Pressable>
-        )}
+          <View style={styles.stat(theme.colors.lossSoft, theme.colors.lossBorder)}>
+            <Text style={styles.statValue(theme.colors.loss)}>{stats.lost}</Text>
+            <Text style={styles.statLabel}>Lost</Text>
+          </View>
+          <View style={styles.stat(theme.colors.surface, theme.colors.border)}>
+            <Text style={styles.statValue(theme.colors.points)}>{stats.streak}</Text>
+            <Text style={styles.statLabel}>Win streak</Text>
+          </View>
+        </View>
 
-        {joiningGame && <Text style={styles.joinStatus}>Joining game…</Text>}
-        {error?.action === 'join' && <Text style={styles.joinError}>{error.message}</Text>}
-
-        <Text style={styles.sectionTitle}>YOUR GAMES</Text>
+        <Text style={styles.sectionTitle}>GAMES</Text>
       </View>
       <FlatList
         contentContainerStyle={styles.list}
@@ -159,21 +146,62 @@ const styles = StyleSheet.create((theme, rt) => ({
     padding: theme.spacing.md,
     paddingTop: rt.insets.top + theme.spacing.xl
   },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm
+  },
   logo: {
-    width: 64,
-    height: 64,
+    width: 48,
+    height: 48,
     resizeMode: 'contain'
   },
   title: {
+    flex: 1,
     color: theme.colors.text,
     fontFamily: theme.fonts.display,
     fontSize: theme.fontSizes.xl
   },
-  subtitle: {
-    color: theme.colors.textMuted,
-    fontFamily: theme.fonts.body,
-    fontSize: theme.fontSizes.sm,
-    lineHeight: 20
+  joinButton: (pressed: boolean) => ({
+    height: theme.sizes.touchTarget,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.xs,
+    paddingHorizontal: theme.spacing.md,
+    borderRadius: theme.radii.lg,
+    backgroundColor: pressed ? theme.colors.primaryActive : theme.colors.primary
+  }),
+  joinIcon: {
+    width: 18,
+    height: 18
+  },
+  joinButtonText: {
+    color: theme.colors.onPrimary,
+    fontSize: theme.fontSizes.md,
+    fontWeight: theme.fontWeights.semibold
+  },
+  stats: {
+    flexDirection: 'row',
+    gap: theme.spacing.xs
+  },
+  stat: (background: string, border: string) => ({
+    flex: 1,
+    gap: 2,
+    padding: theme.spacing.sm,
+    borderWidth: theme.borderWidths.sm,
+    borderColor: border,
+    borderRadius: theme.radii.lg,
+    backgroundColor: background
+  }),
+  statValue: (color: string) => ({
+    color,
+    fontFamily: theme.fonts.display,
+    fontSize: theme.fontSizes.xl,
+    fontWeight: theme.fontWeights.bold
+  }),
+  statLabel: {
+    color: theme.colors.text,
+    fontSize: theme.fontSizes.sm
   },
   updateRow: {
     flexDirection: 'row',
@@ -199,56 +227,6 @@ const styles = StyleSheet.create((theme, rt) => ({
     color: theme.colors.onPrimary,
     fontSize: theme.fontSizes.sm,
     fontWeight: theme.fontWeights.semibold
-  },
-  inviteButton: {
-    height: theme.sizes.button,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: theme.borderWidths.sm,
-    borderColor: theme.colors.border,
-    borderRadius: theme.radii.lg,
-    backgroundColor: theme.colors.surface
-  },
-  inviteButtonText: {
-    color: theme.colors.text,
-    fontSize: theme.fontSizes.md,
-    fontWeight: theme.fontWeights.semibold
-  },
-  joinRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing.xs
-  },
-  input: {
-    flex: 1,
-    height: theme.sizes.button,
-    paddingHorizontal: theme.spacing.sm,
-    borderWidth: theme.borderWidths.sm,
-    borderColor: theme.colors.border,
-    borderRadius: theme.radii.lg,
-    backgroundColor: theme.colors.input,
-    color: theme.colors.text,
-    fontSize: theme.fontSizes.md
-  },
-  joinButton: (pressed: boolean) => ({
-    height: theme.sizes.button,
-    justifyContent: 'center',
-    paddingHorizontal: theme.spacing.md,
-    borderRadius: theme.radii.lg,
-    backgroundColor: pressed ? theme.colors.primaryActive : theme.colors.primary
-  }),
-  joinButtonText: {
-    color: theme.colors.onPrimary,
-    fontSize: theme.fontSizes.md,
-    fontWeight: theme.fontWeights.semibold
-  },
-  joinStatus: {
-    color: theme.colors.textMuted,
-    fontSize: theme.fontSizes.sm
-  },
-  joinError: {
-    color: theme.colors.primary,
-    fontSize: theme.fontSizes.sm
   },
   sectionTitle: {
     color: theme.colors.textMuted,

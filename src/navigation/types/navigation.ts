@@ -1,12 +1,15 @@
-import { GamesRoutes, NewGameRoutes, RootRoutes, TabRoutes } from '../routes'
+import type { NavigatorScreenParams } from '@react-navigation/native'
+
+import { GamesRoutes, JoinGameRoutes, NewGameRoutes, RootRoutes, TabRoutes } from '../routes'
 
 export type RootStackParamList = {
-  [RootRoutes.TABS]: undefined
+  [RootRoutes.TABS]: NavigatorScreenParams<TabParamList> | undefined
   [RootRoutes.CARD_FORM]: undefined
+  [RootRoutes.JOIN_GAME]: undefined
 }
 
 export type TabParamList = {
-  [TabRoutes.HOME]: undefined
+  [TabRoutes.HOME]: NavigatorScreenParams<GamesStackParamList> | undefined
   [TabRoutes.NEW_GAME]: undefined
 }
 
@@ -21,4 +24,8 @@ export type NewGameStackParamList = {
   [NewGameRoutes.NEW_GAME_FORM]: undefined
   [NewGameRoutes.CREATE_CARDS]: { gameName: string; playerName: string }
   [NewGameRoutes.INVITE]: { gameName: string; playerName: string; ref: string }
+}
+
+export type JoinGameStackParamList = {
+  [JoinGameRoutes.JOIN_GAME_FORM]: undefined
 }

@@ -19,11 +19,14 @@ export const theme = {
     opponent: '#7FB3FF',
     onOpponent: '#12102A',
 
-    // Finished games: won (subtle green) and lost (pink)
-    wonSoft: 'rgba(120, 220, 160, 0.14)',
-    wonBorder: 'rgba(120, 220, 160, 0.35)',
-    lostSoft: 'rgba(255, 130, 180, 0.16)',
-    lostBorder: 'rgba(255, 130, 180, 0.38)',
+    // Game results
+    win: '#5BD6A0',
+    winSoft: 'rgba(91, 214, 160, 0.10)',
+    winBorder: 'rgba(91, 214, 160, 0.40)',
+    loss: '#FF8DB5',
+    lossSoft: 'rgba(255, 122, 168, 0.10)',
+    lossBorder: 'rgba(255, 122, 168, 0.40)',
+    onResult: '#12102A',
 
     // Text
     text: '#F4F3FB',

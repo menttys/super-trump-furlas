@@ -63,16 +63,16 @@ const styles = StyleSheet.create((theme) => ({
     borderWidth: theme.borderWidths.sm,
     borderColor:
       result === 'won'
-        ? theme.colors.wonBorder
+        ? theme.colors.winBorder
         : result === 'lost'
-          ? theme.colors.lostBorder
+          ? theme.colors.lossBorder
           : theme.colors.border,
     borderRadius: theme.radii.lg,
     backgroundColor:
       result === 'won'
-        ? theme.colors.wonSoft
+        ? theme.colors.winSoft
         : result === 'lost'
-          ? theme.colors.lostSoft
+          ? theme.colors.lossSoft
           : pressed
             ? theme.colors.surfaceRaised
             : theme.colors.surface
@@ -85,9 +85,9 @@ const styles = StyleSheet.create((theme) => ({
     borderRadius: theme.radii.md,
     backgroundColor:
       result === 'won'
-        ? theme.colors.wonSoft
+        ? theme.colors.winSoft
         : result === 'lost'
-          ? theme.colors.lostSoft
+          ? theme.colors.lossSoft
           : theme.colors.surfaceRaised
   }),
   scoreText: (highlight: boolean) => ({

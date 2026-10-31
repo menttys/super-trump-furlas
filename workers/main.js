@@ -154,7 +154,7 @@ async function createGame({ ref, name, playerName, cards }) {
   }
 }
 
-async function join(invite) {
+async function join(invite, playerName) {
   if (activePairer) throw new Error('Already joining a game')
 
   const dirname = `game-${Date.now()}`
@@ -194,7 +194,10 @@ async function join(invite) {
 
   // The game is already live, so a failure here must not read as a failed join
   try {
-    await paired.add(`${PLAYER_PREFIX}${hex(paired.writerKey)}`, JSON.stringify({ name: 'Friend' }))
+    await paired.add(
+      `${PLAYER_PREFIX}${hex(paired.writerKey)}`,
+      JSON.stringify({ name: playerName || 'Friend' })
+    )
   } catch (err) {
     sendError('addPlayer', err)
   }
@@ -249,7 +252,7 @@ async function handle(message) {
       break
     }
     case 'join':
-      await join(message.invite)
+      await join(message.invite, message.playerName)
       break
     case 'applyUpdate':
       try {

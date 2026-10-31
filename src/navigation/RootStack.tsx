@@ -4,6 +4,7 @@ import { createStackNavigator } from '@react-navigation/stack'
 
 import { CardForm } from '@/screens/CardForm'
 
+import JoinGameStack from './JoinGameStack'
 import { RootRoutes } from './routes'
 import TabNavigator from './TabNavigator'
 import { RootStackParamList } from './types/navigation'
@@ -35,6 +36,7 @@ export default function RootStack() {
     <NavigationContainer>
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         <Stack.Screen name={RootRoutes.TABS} component={TabNavigator} />
+        <Stack.Screen name={RootRoutes.JOIN_GAME} component={JoinGameStack} />
         <Stack.Screen
           name={RootRoutes.CARD_FORM}
           component={CardForm}
