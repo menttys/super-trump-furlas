@@ -10,7 +10,6 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { CardPhoto } from '@/components/CardPhoto'
 import { CompromisedCard } from '@/components/CompromisedCard'
-import { ConfirmCodeCard } from '@/components/ConfirmCodeCard'
 import { LandingCard } from '@/components/LandingCard'
 import { DECK_SIZE } from '@/hooks/useGames'
 import { useLeaveGame } from '@/hooks/useLeaveGame'
@@ -38,11 +37,10 @@ export function CreateCards() {
   const deck = game ? toDeck(game.entries) : []
   const play = game ? toPlayState(game) : null
   const gameName = play?.name ?? 'Your game'
-  const opponentName = play?.opponent ?? 'the host'
   const count = deck.length
   const remaining = DECK_SIZE - count
   const complete = remaining === 0
-  // A guest checks the code against the host before adding cards, the same one the host sees
+  // A guest checks the code on the join screen, this only guards a game opened some other way
   const hostCheck =
     game && game.hostKey !== game.writerKey
       ? game.players.find(({ writerKey, confirmed }) => writerKey === game.writerKey && !confirmed)
@@ -108,19 +106,6 @@ export function CreateCards() {
             error={leaveError}
             leaving={leaving}
             onLeave={() => game && leave(game.id)}
-          />
-        ) : hostCheck ? (
-          <ConfirmCodeCard
-            code={hostCheck.code}
-            name={opponentName}
-            onMatch={() =>
-              send({ type: 'confirmPlayer', gameId: params.gameId, writerKey: hostCheck.writerKey })
-            }
-            onMismatch={() =>
-              send({ type: 'rejectPlayer', gameId: params.gameId, writerKey: hostCheck.writerKey })
-            }
-            subtitle='Name chosen by them, not verified'
-            title='Check the code with the host'
           />
         ) : null}
         <Text style={styles.count}>

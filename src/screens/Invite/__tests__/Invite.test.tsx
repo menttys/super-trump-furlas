@@ -14,12 +14,13 @@ jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn() }))
 
 const LINK = 'pear://invite'
 const ready = { invites: { 'ref-1': LINK }, gameIds: { 'ref-1': 'game-1' } }
-const player = (confirmed: boolean) => ({
+const player = (confirmed: boolean, peerConfirmed = false) => ({
   writerKey: THEM,
   name: 'Bob',
   code: '1234',
   role: 'player' as const,
-  confirmed
+  confirmed,
+  peerConfirmed
 })
 
 describe('Invite', () => {
@@ -111,6 +112,30 @@ describe('Invite', () => {
     const screen = await render(<Invite />)
 
     expect(screen.getByText('✓ Bob confirmed')).toBeTruthy()
+    expect(screen.getByText('Waiting for Bob to check the code…')).toBeTruthy()
+    expect(navigation.navigate).not.toHaveBeenCalled()
+  })
+
+  it('stays when only the guest has confirmed', async () => {
+    mockWorker({ ...ready, games: [makeGame({ players: [player(false, true)] })] })
+    await render(<Invite />)
+
+    expect(navigation.navigate).not.toHaveBeenCalled()
+  })
+
+  it('opens the cards once, as soon as both sides have confirmed', async () => {
+    mockWorker({ ...ready, games: [makeGame({ players: [player(true)] })] })
+    const screen = await render(<Invite />)
+
+    mockWorker({ ...ready, games: [makeGame({ players: [player(true, true)] })] })
+    await screen.rerender(<Invite />)
+    await screen.rerender(<Invite />)
+
+    expect(navigation.navigate).toHaveBeenCalledTimes(1)
+    expect(navigation.navigate).toHaveBeenCalledWith(RootRoutes.TABS, {
+      screen: TabRoutes.NEW_GAME,
+      params: { screen: NewGameRoutes.CREATE_CARDS, params: { gameId: 'game-1' } }
+    })
   })
 
   it('opens the cards of the game', async () => {

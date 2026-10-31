@@ -51,11 +51,16 @@ const PAIR_TIMEOUT = 120000
 const GAME_KEY = 'game'
 const PLAYER_PREFIX = 'player:'
 const HAND_PREFIX = 'hand:'
+const CONFIRM_PREFIX = 'confirm:'
 const vaultDirs = store.get({ name: 'game-vaults' })
 const games = new Map() // game id (the vault key in hex) -> { pass, store, dirname }
 let activePairer = null
 
 const hex = (buffer) => b4a.toString(buffer, 'hex')
+const isHost = (pass) => b4a.equals(pass.key, pass.writerKey)
+// Tells the other side a code check is done, so both can move on together. Autopass records carry
+// no author, so this only paces the flow: trust stays in each device's local `confirmed` flag
+const confirmKey = (side, writerKey) => `${CONFIRM_PREFIX}${side}:${writerKey}`
 
 // Device-local flags that must never replicate into the vault: which players this device
 // confirmed, which games it considers compromised and which vault directories it left
@@ -107,7 +112,13 @@ function pushGames() {
             name: name || 'Friend',
             role: readOnly ? 'viewer' : 'player',
             code: deriveCode(pass.key, key),
-            confirmed: !!local.confirmed[id]?.[hex(key)]
+            confirmed: !!local.confirmed[id]?.[hex(key)],
+            // A viewer cannot write its answer to the vault, so the host doesn't wait for one
+            peerConfirmed:
+              (isHost(pass) && readOnly) ||
+              entries.some(
+                (entry) => entry.key === confirmKey(isHost(pass) ? 'guest' : 'host', hex(key))
+              )
           }))
         list.push({
           id,
@@ -152,13 +163,24 @@ async function closeVault(pass, passStore) {
   await passStore.close().catch(() => {})
 }
 
+async function confirmPlayer(gameId, writerKey) {
+  const pass = requireGame(gameId)
+  // Written first: if this throws the code still shows as unchecked and can be confirmed again
+  if (pass.writable) {
+    await pass.add(confirmKey(isHost(pass) ? 'host' : 'guest', writerKey), JSON.stringify({}))
+  }
+  updateLocalState((state) => {
+    state.confirmed[gameId] = { ...state.confirmed[gameId], [writerKey]: true }
+  })
+  pushGames()
+}
+
 // "They don't": only the host can act on a writable player. Autopass can remove that writer,
 // but a viewer was never added to the base and removing one would fail inside apply, so a
 // viewer, or a host the guest distrusts, can only be answered by leaving the game
 async function rejectPlayer(gameId, writerKey) {
   const pass = requireGame(gameId)
-  const isHost = b4a.equals(pass.key, pass.writerKey)
-  const writer = isHost ? await pass.getWriter(b4a.from(writerKey, 'hex')) : null
+  const writer = isHost(pass) ? await pass.getWriter(b4a.from(writerKey, 'hex')) : null
   if (writer && !writer.readOnly) {
     await pass.removeWriter(writer.key)
     return
@@ -337,14 +359,7 @@ async function handle(message) {
       break
     }
     case 'confirmPlayer':
-      requireGame(message.gameId)
-      updateLocalState((state) => {
-        state.confirmed[message.gameId] = {
-          ...state.confirmed[message.gameId],
-          [message.writerKey]: true
-        }
-      })
-      pushGames()
+      await confirmPlayer(message.gameId, message.writerKey)
       break
     case 'rejectPlayer':
       await rejectPlayer(message.gameId, message.writerKey)

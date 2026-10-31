@@ -1,10 +1,10 @@
-import { useNavigation, useRoute } from '@react-navigation/native'
+import { useIsFocused, useNavigation, useRoute } from '@react-navigation/native'
 import type { RouteProp } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
 import { LinearGradient } from 'expo-linear-gradient'
 import * as Clipboard from 'expo-clipboard'
 import { StatusBar } from 'expo-status-bar'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Pressable, ScrollView, Share, Text, View } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
@@ -35,6 +35,7 @@ export function Invite() {
   const game = games.find(({ id }) => id === gameId)
   const pending = game?.players.find(({ confirmed }) => !confirmed)
   const confirmedPlayer = game?.players.find(({ confirmed }) => confirmed)
+  const bothConfirmed = !pending && !!confirmedPlayer?.peerConfirmed
 
   // The game exists once it has an id, so a new role needs a new invite from the worker
   const changeRole = (next: InviteRole) => {
@@ -63,6 +64,15 @@ export function Invite() {
       params: { screen: NewGameRoutes.CREATE_CARDS, params: { gameId } }
     })
   }
+
+  // Moves on only once, so going back from the cards doesn't bounce straight to them again
+  const focused = useIsFocused()
+  const movedOn = useRef(false)
+  useEffect(() => {
+    if (!bothConfirmed || !focused || movedOn.current) return
+    movedOn.current = true
+    addCards()
+  })
 
   const share = () => {
     if (link) Share.share({ message: link })
@@ -133,7 +143,14 @@ export function Invite() {
             }
           />
         ) : confirmedPlayer ? (
-          <Text style={styles.confirmed}>✓ {confirmedPlayer.name} confirmed</Text>
+          <>
+            <Text style={styles.confirmed}>✓ {confirmedPlayer.name} confirmed</Text>
+            {!confirmedPlayer.peerConfirmed && (
+              <Text style={styles.waiting}>
+                Waiting for {confirmedPlayer.name} to check the code…
+              </Text>
+            )}
+          </>
         ) : null}
 
         <Pressable
@@ -196,6 +213,12 @@ const styles = StyleSheet.create((theme, rt) => ({
     color: theme.colors.win,
     fontFamily: theme.fonts.body,
     fontSize: theme.fontSizes.md
+  },
+  waiting: {
+    marginTop: theme.spacing.xs,
+    color: theme.colors.textMuted,
+    fontFamily: theme.fonts.body,
+    fontSize: theme.fontSizes.sm
   },
   card: {
     marginVertical: theme.spacing.sm,

@@ -6,9 +6,13 @@ import { useEffect, useRef, useState } from 'react'
 import { Pressable, ScrollView, Text, TextInput } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
+import { CompromisedCard } from '@/components/CompromisedCard'
+import { ConfirmCodeCard } from '@/components/ConfirmCodeCard'
+import { useLeaveGame } from '@/hooks/useLeaveGame'
 import { useWorker } from '@/hooks/useWorker'
-import { NewGameRoutes, RootRoutes, TabRoutes } from '@/navigation/routes'
+import { GamesRoutes, NewGameRoutes, RootRoutes, TabRoutes } from '@/navigation/routes'
 import { RootStackParamList } from '@/navigation/types/navigation'
+import { toPlayState } from '@/utils/play'
 
 export function JoinGame() {
   const { theme } = useUnistyles()
@@ -19,18 +23,42 @@ export function JoinGame() {
   const [attempted, setAttempted] = useState(false)
   // Ids known when a join starts, so the game that appears afterwards is the joined one
   const knownIds = useRef<Set<string> | null>(null)
+  const [joinedId, setJoinedId] = useState<string | null>(null)
+
+  const joined = games.find(({ id }) => id === joinedId)
+  const self = joined?.players.find(({ writerKey }) => writerKey === joined.writerKey)
+  const bothConfirmed = !!self?.confirmed && self.peerConfirmed
+  const hostName = (joined && toPlayState(joined).opponent) ?? 'the host'
+
+  // The host's "They don't" removes this player from the writers list
+  const seenSelf = useRef(false)
+  useEffect(() => {
+    if (self) seenSelf.current = true
+  }, [self])
 
   useEffect(() => {
     if (!knownIds.current) return
-    const joined = games.find(({ id }) => !knownIds.current?.has(id))
-    if (!joined) return
+    const appeared = games.find(({ id }) => !knownIds.current?.has(id))
+    if (!appeared) return
     knownIds.current = null
+    setJoinedId(appeared.id)
+  }, [games])
+
+  useEffect(() => {
+    if (!joinedId || !bothConfirmed) return
     navigation.navigate(RootRoutes.TABS, {
       screen: TabRoutes.NEW_GAME,
       // The invited player adds cards to the shared deck before playing
-      params: { screen: NewGameRoutes.CREATE_CARDS, params: { gameId: joined.id } }
+      params: { screen: NewGameRoutes.CREATE_CARDS, params: { gameId: joinedId } }
     })
-  }, [games, navigation])
+  }, [joinedId, bothConfirmed, navigation])
+
+  const { leave, leaving, leaveError } = useLeaveGame(() =>
+    navigation.navigate(RootRoutes.TABS, {
+      screen: TabRoutes.HOME,
+      params: { screen: GamesRoutes.HOME }
+    })
+  )
 
   useEffect(() => {
     if (error?.action === 'join') knownIds.current = null
@@ -63,36 +91,72 @@ export function JoinGame() {
         </Pressable>
         <Text style={styles.title}>Join a game</Text>
 
-        <Text style={styles.label}>Invite link</Text>
-        <TextInput
-          autoCapitalize='none'
-          autoCorrect={false}
-          onChangeText={setInvite}
-          placeholder='Paste invite'
-          placeholderTextColor={theme.colors.textMuted}
-          style={styles.input(invite.length === 0)}
-          value={invite}
-        />
+        {joinedId ? (
+          joined?.compromised ? (
+            <CompromisedCard error={leaveError} leaving={leaving} onLeave={() => leave(joinedId)} />
+          ) : self && !self.confirmed ? (
+            <>
+              <ConfirmCodeCard
+                code={self.code}
+                name={hostName}
+                onMatch={() =>
+                  send({ type: 'confirmPlayer', gameId: joinedId, writerKey: self.writerKey })
+                }
+                onMismatch={() =>
+                  send({ type: 'rejectPlayer', gameId: joinedId, writerKey: self.writerKey })
+                }
+                subtitle='Name chosen by them, not verified'
+                title='Check the code with the host'
+              />
+              {error?.action === 'confirmPlayer' && (
+                <Text style={styles.error}>{error.message}</Text>
+              )}
+            </>
+          ) : (
+            <Text style={styles.waiting}>
+              {self
+                ? `Waiting for ${hostName} to check the code…`
+                : seenSelf.current
+                  ? `The code was not confirmed by ${hostName}`
+                  : 'Connecting to the host…'}
+            </Text>
+          )
+        ) : (
+          <>
+            <Text style={styles.label}>Invite link</Text>
+            <TextInput
+              autoCapitalize='none'
+              autoCorrect={false}
+              onChangeText={setInvite}
+              placeholder='Paste invite'
+              placeholderTextColor={theme.colors.textMuted}
+              style={styles.input(invite.length === 0)}
+              value={invite}
+            />
 
-        <Text style={styles.label}>Your name in this game</Text>
-        <TextInput
-          onChangeText={setPlayerName}
-          onSubmitEditing={join}
-          placeholder='Your name'
-          placeholderTextColor={theme.colors.textMuted}
-          style={styles.input(playerName.length === 0)}
-          value={playerName}
-        />
+            <Text style={styles.label}>Your name in this game</Text>
+            <TextInput
+              onChangeText={setPlayerName}
+              onSubmitEditing={join}
+              placeholder='Your name'
+              placeholderTextColor={theme.colors.textMuted}
+              style={styles.input(playerName.length === 0)}
+              value={playerName}
+            />
 
-        {attempted && error?.action === 'join' && <Text style={styles.error}>{error.message}</Text>}
+            {attempted && error?.action === 'join' && (
+              <Text style={styles.error}>{error.message}</Text>
+            )}
 
-        <Pressable
-          disabled={!canJoin}
-          onPress={join}
-          style={({ pressed }) => styles.button(pressed, canJoin)}
-        >
-          <Text style={styles.buttonText}>{joining ? 'Joining…' : 'Join game'}</Text>
-        </Pressable>
+            <Pressable
+              disabled={!canJoin}
+              onPress={join}
+              style={({ pressed }) => styles.button(pressed, canJoin)}
+            >
+              <Text style={styles.buttonText}>{joining ? 'Joining…' : 'Join game'}</Text>
+            </Pressable>
+          </>
+        )}
       </ScrollView>
     </LinearGradient>
   )
@@ -143,6 +207,11 @@ const styles = StyleSheet.create((theme, rt) => ({
     // Smaller size only while the placeholder is showing
     fontSize: isEmpty ? theme.fontSizes.sm : theme.fontSizes.md
   }),
+  waiting: {
+    color: theme.colors.textMuted,
+    fontFamily: theme.fonts.body,
+    fontSize: theme.fontSizes.md
+  },
   error: {
     color: theme.colors.primary,
     fontFamily: theme.fonts.body,

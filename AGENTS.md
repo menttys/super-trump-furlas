@@ -87,7 +87,7 @@ tarballs or replacing the specs.
   `confirmPlayer` and `rejectPlayer` (`gameId`, `writerKey`), `leaveGame` (`gameId`, optional `ref`:
   closes and deletes the vault), `applyUpdate`.
   Worker → app: `games` (each with `id`, `writerKey`, `hostKey`, `writable`, `compromised`,
-  `players` — `{ writerKey, name, role, code, confirmed }` per joiner — and `entries`, which have
+  `players` — `{ writerKey, name, role, code, confirmed, peerConfirmed }` per joiner — and `entries`, which have
   `hasFile` but no file bytes), `joining` (`active`), `file`
   (`gameId`, `key`, `data` in base64), `gameCreated` (`ref`, `id`, `invite`), `invite` (`ref`,
   `gameId`, `invite`, the reply to `createInvite`; matched by `ref`), `done` (`ref`, `action`: an

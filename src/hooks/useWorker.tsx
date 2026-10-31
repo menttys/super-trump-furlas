@@ -23,6 +23,7 @@ export type WorkerPlayer = {
   role: InviteRole
   code: string
   confirmed: boolean
+  peerConfirmed: boolean
 }
 
 export type WorkerGame = {

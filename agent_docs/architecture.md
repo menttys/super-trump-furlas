@@ -51,7 +51,10 @@ facts.
   inside `player:<key>` is self-asserted and unused. The host's writer key equals `pass.key`.
   Autopass records carry no author, so `apply` attribution is not available through its API.
   `confirmPlayer`, the compromised flag and left vault directories live in
-  `<storage>/local-state.json`, never in the vault. `rejectPlayer` calls `pass.removeWriter` only
+  `<storage>/local-state.json`, never in the vault. `confirmPlayer` also writes a
+  `confirm:<host|guest>:<playerWriterKey>` record, surfaced as `peerConfirmed`, so each side knows
+  when to move on to the cards. It has no author, so it only paces the flow and is never a trust
+  signal; a viewer cannot write it, so the host treats a viewer as `peerConfirmed`. `rejectPlayer` calls `pass.removeWriter` only
   for a writable player on the host; Autobase would throw on removing a viewer, so every other case
   sets `compromised`. A removed writer still holds the vault encryption key and can read it.
 - Worker requests run one at a time in arrival order so a read sees earlier writes;
