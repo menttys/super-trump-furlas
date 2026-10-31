@@ -1,165 +1,127 @@
-import { useEffect, useState } from 'react'
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native'
+import { StackNavigationProp } from '@react-navigation/stack'
+import { useNavigation } from '@react-navigation/native'
+import { LinearGradient } from 'expo-linear-gradient'
+import { StatusBar } from 'expo-status-bar'
+import { useState } from 'react'
+import { Pressable, ScrollView, Text, TextInput } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { useWorker } from '@/hooks/useWorker'
+import { NewGameRoutes } from '@/navigation/routes'
+import { NewGameStackParamList } from '@/navigation/types/navigation'
 
-function Button({ label, onPress }: { label: string; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} style={({ pressed }) => styles.button(pressed)}>
-      <Text style={styles.buttonText}>{label}</Text>
-    </Pressable>
-  )
-}
-
-// Temporary screen for testing the worker messages across two simulators
 export function NewGame() {
   const { theme } = useUnistyles()
-  const { session, entries, invite, error, send } = useWorker()
-  const [inviteInput, setInviteInput] = useState('')
-  const [message, setMessage] = useState('')
+  const { send } = useWorker()
+  const navigation =
+    useNavigation<StackNavigationProp<NewGameStackParamList, NewGameRoutes.NEW_GAME_FORM>>()
+  const [gameName, setGameName] = useState('')
+  const [playerName, setPlayerName] = useState('')
 
-  useEffect(() => {
-    if (invite) console.log('[NewGame] invite:', invite.invite)
-  }, [invite])
+  const canCreate = gameName.trim().length > 0 && playerName.trim().length > 0
 
-  const join = () => {
-    const trimmed = inviteInput.trim()
-    if (trimmed) send({ type: 'pair', invite: trimmed })
-  }
-
-  const sendMessage = () => {
-    if (!message) return
-    send({ type: 'add', key: `test/${Date.now()}`, value: message })
-    setMessage('')
+  const create = () => {
+    if (!canCreate) return
+    send({ type: 'host' })
+    navigation.navigate(NewGameRoutes.INVITE, {
+      gameName: gameName.trim(),
+      playerName: playerName.trim()
+    })
   }
 
   return (
-    <ScrollView
-      automaticallyAdjustKeyboardInsets
-      contentContainerStyle={styles.content}
-      keyboardShouldPersistTaps='handled'
+    <LinearGradient
+      colors={[theme.colors.gradientStart, theme.colors.gradientEnd]}
+      end={{ x: 1, y: 1 }}
+      start={{ x: 0, y: 0 }}
       style={styles.container}
     >
-      <Text style={styles.text}>Status: {session.status}</Text>
-      {session.status === 'open' && (
-        <Text style={styles.text}>
-          Key: {session.key.slice(0, 8)} · Writable: {session.writable ? 'yes' : 'no'}
-        </Text>
-      )}
-      {error && (
-        <Text selectable style={styles.error}>
-          Error ({error.action}): {error.message}
-        </Text>
-      )}
+      <StatusBar style='light' />
+      <ScrollView
+        automaticallyAdjustKeyboardInsets
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps='handled'
+      >
+        <Text style={styles.title}>What are you playing with?</Text>
 
-      <View style={styles.row}>
-        <Button label='Host' onPress={() => send({ type: 'host' })} />
-        <Button label='Create invite' onPress={() => send({ type: 'createInvite' })} />
-      </View>
-      {invite && (
-        <Text selectable style={styles.invite}>
-          {invite.invite}
-        </Text>
-      )}
-
-      <View style={styles.row}>
+        <Text style={styles.label}>Game name</Text>
         <TextInput
-          autoCapitalize='none'
-          autoCorrect={false}
-          onChangeText={setInviteInput}
-          placeholder='Invite'
+          onChangeText={setGameName}
+          placeholder='Five-a-side legends'
           placeholderTextColor={theme.colors.textMuted}
           style={styles.input}
-          value={inviteInput}
+          value={gameName}
         />
-        <Button label='Join' onPress={join} />
-      </View>
 
-      <View style={styles.row}>
+        <Text style={styles.label}>Your name in this game</Text>
         <TextInput
-          onChangeText={setMessage}
-          placeholder='Message'
+          onChangeText={setPlayerName}
+          placeholder='Your name'
           placeholderTextColor={theme.colors.textMuted}
           style={styles.input}
-          value={message}
+          value={playerName}
         />
-        <Button label='Send' onPress={sendMessage} />
-      </View>
 
-      <Text style={styles.text}>Entries: {entries.length}</Text>
-      {entries.map((entry) => (
-        <View key={entry.key} style={styles.entry}>
-          <Text selectable style={styles.entryKey}>
-            {entry.key}
-          </Text>
-          <Text selectable style={styles.text}>
-            {entry.value}
-          </Text>
-        </View>
-      ))}
-    </ScrollView>
+        <Pressable
+          disabled={!canCreate}
+          onPress={create}
+          style={({ pressed }) => styles.button(pressed, canCreate)}
+        >
+          <Text style={styles.buttonText}>Create game & invite</Text>
+        </Pressable>
+      </ScrollView>
+    </LinearGradient>
   )
 }
 
 const styles = StyleSheet.create((theme, rt) => ({
   container: {
-    flex: 1,
-    backgroundColor: theme.colors.gradientEnd
+    flex: 1
   },
   content: {
-    gap: theme.spacing.sm,
+    gap: theme.spacing.xs,
     padding: theme.spacing.md,
-    paddingTop: rt.insets.top + theme.spacing.md
+    paddingTop: rt.insets.top + theme.spacing.lg,
+    paddingBottom: theme.sizes.tabBar + theme.spacing.md
   },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing.xs
-  },
-  text: {
+  title: {
+    marginBottom: theme.spacing.md,
     color: theme.colors.text,
-    fontSize: theme.fontSizes.md
+    fontFamily: theme.fonts.display,
+    fontSize: theme.fontSizes.xl,
+    fontWeight: theme.fontWeights.bold
   },
-  error: {
-    color: theme.colors.primary,
-    fontSize: theme.fontSizes.sm
-  },
-  invite: {
-    color: theme.colors.textSecondary,
-    fontSize: theme.fontSizes.xs
+  label: {
+    marginTop: theme.spacing.xs,
+    color: theme.colors.text,
+    fontFamily: theme.fonts.body,
+    fontSize: theme.fontSizes.sm,
+    fontWeight: theme.fontWeights.semibold
   },
   input: {
-    flex: 1,
-    height: theme.sizes.touchTarget,
+    height: theme.sizes.input,
     paddingHorizontal: theme.spacing.sm,
     borderWidth: theme.borderWidths.sm,
     borderColor: theme.colors.border,
-    borderRadius: theme.radii.sm,
-    backgroundColor: theme.colors.input,
+    borderRadius: theme.radii.lg,
+    backgroundColor: theme.colors.surface,
     color: theme.colors.text,
+    fontFamily: theme.fonts.body,
     fontSize: theme.fontSizes.md
   },
-  button: (pressed: boolean) => ({
+  button: (pressed: boolean, enabled: boolean) => ({
+    marginTop: theme.spacing.md,
+    alignItems: 'center',
     justifyContent: 'center',
-    height: theme.sizes.touchTarget,
-    paddingHorizontal: theme.spacing.md,
-    borderRadius: theme.radii.sm,
-    backgroundColor: pressed ? theme.colors.primaryActive : theme.colors.primary
+    height: theme.sizes.button,
+    borderRadius: theme.radii.lg,
+    backgroundColor: pressed ? theme.colors.primaryActive : theme.colors.primary,
+    opacity: enabled ? 1 : 0.5
   }),
   buttonText: {
     color: theme.colors.onPrimary,
+    fontFamily: theme.fonts.body,
     fontSize: theme.fontSizes.md,
-    fontWeight: theme.fontWeights.semibold
-  },
-  entry: {
-    gap: theme.spacing.xs,
-    padding: theme.spacing.sm,
-    borderRadius: theme.radii.sm,
-    backgroundColor: theme.colors.surface
-  },
-  entryKey: {
-    color: theme.colors.textMuted,
-    fontSize: theme.fontSizes.xs
+    fontWeight: theme.fontWeights.bold
   }
 }))
