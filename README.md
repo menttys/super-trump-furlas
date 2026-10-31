@@ -1,196 +1,182 @@
-# super-trump-furlas <a name="super-trump-furlas"></a>
+# super-trump-furlas
 
-> A serverless, two-player Top Trumps card game for React Native, built on [Autopass][autopass] and `pear-mobile`
+A two-player Top Trumps game for React Native. There is no server: each game is an [Autopass][autopass] vault, synced peer to peer between the two phones.
 
-Two friends build one shared deck of custom cards, then play it round by round. There is no server: every game is its own Autopass vault, replicated peer to peer, and the vault is the only source of truth for the game state.
-
-- [The app](#the-app)
-- [How it uses Autopass](#autopass-usage)
+- [How it plays](#how-it-plays)
+- [Why a game](#why-a-game)
+- [Data in the vault](#data-in-the-vault)
 - [Worker protocol](#worker-protocol)
 - [DECISIONS](#decisions)
-- [Running it](#running)
-- [Updates and releases](#version-management)
+- [Running it](#running-it)
+- [Updates and releases](#updates-and-releases)
 - [Troubleshooting](#troubleshooting)
 
-## The app <a name="the-app"></a>
+## How it plays
 
-| Step           | Screen                | What happens                                                                                                                                                                          |
-| -------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Start          | **New game**          | Name the game and yourself, then pick a role for the invite you are about to send (`player` or `viewer`). The worker creates a fresh vault and an invite                              |
-| Build the deck | **Create cards**      | Both players add cards (name + points) to one shared deck. Cards are single records, so two people adding at once never overwrite each other. You can remove only the cards you added |
-| Invite         | **Invite**            | Share the invite link. When a friend pairs, a 6-character check code appears; confirm it matches theirs, or reject them                                                               |
-| Join           | **Join game**         | Paste an invite and a display name. Pairing times out after two minutes                                                                                                               |
-| Play           | **Play** → **Reveal** | Each round both players pick a card (a pick can be withdrawn until the opponent has picked). Once both picks exist the round is sealed and the reveal screen shows who won            |
-| Finish         | **Game over**         | Final score once every card has been played                                                                                                                                           |
-| Home           | **Games**             | Every vault on the device as a list with score, opponent and result. Leaving a game closes and deletes its vault on this device                                                       |
+1. **New game**: name the game and yourself, and choose whether your friend joins as a player or a viewer.
+2. **Invite**: share the link. When your friend joins, both phones show a 6-character code. Check that they match.
+3. **Create cards**: both players add cards (a name and points) to one shared deck. You can only remove your own cards.
+4. **Play**: each round, both players pick a card. You can take your pick back until the other player picks. **Reveal** shows who won.
+5. **Game over**: the final score, once every card has been played.
 
-A `viewer` joins read-only: they watch the deck and the rounds replicate in but cannot add cards or pick.
+**Home** lists every game on the phone. Leaving a game deletes it from this phone.
 
-> `DECK_SIZE` in `src/hooks/useGames.ts` is currently `3` for debugging; the intended value is `10`.
+A **viewer** can watch the game but can't add cards or pick.
 
-### Why build a game
+## Why a game
 
-A password or notes app is a single-user store with sync bolted on. A turn-based game is the opposite: the _shared_ state is the product, both sides must agree on it without a referee, and each side writes only its own records. That is exactly what a multi-writer, serverless key/value store is good at, so the game is a direct test of the Autopass model rather than a skin over it. It also makes the trust questions concrete: you really do need to know who you are playing against.
+A notes or password app is one person's data with sync added on. In a game, the shared state is the whole point: two people write to it, nobody referees, and you need to know who you're playing. That is what a peer-to-peer, multi-writer store is built for.
 
-## How it uses Autopass <a name="autopass-usage"></a>
+## Data in the vault
 
-One vault per game. Everything the UI shows is derived from the vault's records:
+Each game has its own vault:
 
-| Record key                 | Written by  | Meaning                                                                     |
-| -------------------------- | ----------- | --------------------------------------------------------------------------- |
-| `game`                     | host        | Game name, host name, host writer key, creation time                        |
-| `player:<writerKey>`       | guest       | Guest display name (written after pairing)                                  |
-| `card:<id>`                | any player  | One deck card. The deck is the first `DECK_SIZE` cards sorted by id         |
-| `pick:<round>:<writerKey>` | each player | The card id a player picked for a round                                     |
-| `hand:<writerKey>`         | host        | Legacy single-hand record, still read for games made before the shared deck |
+| Key                        | Written by  | Holds                                              |
+| -------------------------- | ----------- | -------------------------------------------------- |
+| `game`                     | host        | Game name, host name and key, creation time        |
+| `player:<writerKey>`       | guest       | The guest's display name                           |
+| `card:<id>`                | any player  | One card. The deck is the first `DECK_SIZE` by id  |
+| `pick:<round>:<writerKey>` | each player | The card a player picked for that round            |
+| `hand:<writerKey>`         | host        | Old format, still read for games made before decks |
 
-API use:
+Records come from another phone, so the app skips anything malformed instead of crashing.
 
-- **Add / remove**: `pass.add(key, value, file?)`, `pass.remove(key)` (cards, picks, and withdrawing a pick before the opponent picks)
-- **List + live updates**: `pass.list()` and `pass.on('update', …)`. On every update the worker re-reads all vaults and pushes the full state to the UI, which derives the score, rounds and deck with pure functions in `src/utils/` (`play.ts`, `deck.ts`, `gameCard.ts`)
-- **Pairing**: `pass.createInvite({ readOnly })` and `Autopass.pair(store, invite, { name })`
-- **Writers**: `pass.listWriters()` for the player list, `pass.removeWriter()` to remove a distrusted player
-- **Files**: `add(key, value, file)` and a `getFile` request are supported by the worker (the file is base64 over the pipe and never included in the `games` push)
+Autopass calls used:
 
-Records come from another device, so every parser in `src/utils/` treats them as untrusted: malformed JSON or wrongly typed fields are skipped instead of crashing the screen.
+- `add` and `remove` for cards and picks
+- `list` and `on('update')` to keep the screens live
+- `createInvite({ readOnly })` and `Autopass.pair` for invites
+- `listWriters` and `removeWriter` for players
 
-## Worker protocol <a name="worker-protocol"></a>
+The worker also supports file attachments (`add` with a file, then `getFile`), but no screen uses them yet.
 
-The Bare worklet (`workers/main.js`) owns everything that touches the network or disk. React Native owns presentation and the rules of the game. They talk over a `FramedStream` pipe carrying JSON objects with a `type`.
+## Worker protocol
+
+The Bare worker (`workers/main.js`) handles storage, networking and pairing. The React Native app handles the screens and the game rules. They exchange JSON messages over a `FramedStream` pipe.
 
 **App → worker**
 
-| `type`                           | Fields                                         | Effect                                                                            |
-| -------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------- |
-| `createGame`                     | `ref`, `name`, `playerName`, `cards?`, `role?` | New vault, writes `game`, replies `gameCreated` with an invite                    |
-| `createInvite`                   | `ref`, `gameId`, `role`                        | Replaces the open invite with one for the given role                              |
-| `join`                           | `invite`, `playerName`                         | Pairs into a vault (2 min timeout), then writes `player:<key>`                    |
-| `add` / `remove`                 | `gameId`, `key`, `value`, `file?`, `ref?`      | Vault write; with a `ref`, replies `done`                                         |
-| `getFile`                        | `gameId`, `key`                                | Replies `file` with base64 data                                                   |
-| `confirmPlayer` / `rejectPlayer` | `gameId`, `writerKey`                          | Records "codes match" locally, or removes the writer / marks the game compromised |
-| `leaveGame`                      | `gameId`, `ref?`                               | Closes and deletes the vault on this device; with a `ref`, replies `done`         |
-| `applyUpdate`                    | –                                              | Applies a pending OTA update                                                      |
+| `type`                           | Fields                                         | Does                                                     |
+| -------------------------------- | ---------------------------------------------- | -------------------------------------------------------- |
+| `createGame`                     | `ref`, `name`, `playerName`, `cards?`, `role?` | Creates a vault and replies `gameCreated` with an invite |
+| `createInvite`                   | `ref`, `gameId`, `role`                        | Replaces the open invite with one for that role          |
+| `join`                           | `invite`, `playerName`                         | Pairs with a game (2 minute timeout)                     |
+| `add` / `remove`                 | `gameId`, `key`, `value`, `file?`, `ref?`      | Writes to the vault                                      |
+| `getFile`                        | `gameId`, `key`                                | Replies `file`                                           |
+| `confirmPlayer` / `rejectPlayer` | `gameId`, `writerKey`                          | Marks the code as matching, or removes the player        |
+| `leaveGame`                      | `gameId`, `ref?`                               | Deletes the game from this phone                         |
+| `applyUpdate`                    | –                                              | Installs a downloaded app update                         |
 
 **Worker → app**
 
-| `type`                   | Payload                                                                                                             |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| `games`                  | Every game: `id`, `writerKey`, `hostKey`, `writable`, `compromised`, `players[]`, `entries[]` (`hasFile`, no bytes) |
-| `joining`                | `active`                                                                                                            |
-| `gameCreated` / `invite` | `ref`, `invite` (and `id` / `gameId`); the UI matches replies by `ref`                                              |
-| `done`                   | `ref`, `action`: the `add`, `remove` or `leaveGame` carrying that `ref` succeeded                                   |
-| `file`                   | `gameId`, `key`, `data`                                                                                             |
-| `update`                 | `status`: `updating`, `updated`, `incompatible`, `applied`, `failed`                                                |
-| `error`                  | `action`, `message`, and `ref` when the failed request carried one                                                  |
+| `type`                   | Payload                                                                  |
+| ------------------------ | ------------------------------------------------------------------------ |
+| `games`                  | Every game with its players and records (file contents are not included) |
+| `joining`                | `active`                                                                 |
+| `gameCreated` / `invite` | `ref`, `invite`, and the game id                                         |
+| `done`                   | `ref`, `action`: the request with that `ref` succeeded                   |
+| `file`                   | `gameId`, `key`, `data` (base64)                                         |
+| `update`                 | `status`: `updating`, `updated`, `incompatible`, `applied` or `failed`   |
+| `error`                  | `action`, `message`, and `ref` if the request had one                    |
 
-Requests run in arrival order so a read sees earlier writes. `join` is the exception: it can take minutes, so it waits for earlier requests but nothing queues behind it. Requests sent without a `ref` get no `done`, which is how the picks in a round stay out of the card toasts. `useWorker` tracks each `add`, `remove` and `leaveGame` sent with a `ref` in `results` (`pending`, then `done` or `error`), and their errors go there rather than to the shared `error`. Every failure becomes an `error` frame naming the action that failed and its `ref`, and one broken vault at boot is reported without stopping the others from opening.
+How it behaves:
 
-## DECISIONS <a name="decisions"></a>
+- Requests run in the order they arrive. `join` can take minutes, so nothing waits behind it.
+- After every vault change the worker sends the full `games` state. The app never patches its state, so a lost message can't leave a screen wrong.
+- A `ref` links a reply to its request. `add`, `remove` and `leaveGame` sent with a `ref` get back `done` or `error`. The app uses this to show success or failure for each action.
+- Every error says which action failed.
+
+## DECISIONS
 
 ### 1. Pairing and trust
 
-**The question.** When a user creates or accepts an invite, how do they know who they are pairing with, and how should read-only vs writer access be presented?
+**Question.** How do you know who you're pairing with, and how do you show player vs viewer access?
 
-**Options considered**
+**Options**
 
-1. **Trust the invite.** Whoever holds the link gets in. Simple, and what most apps do. But an invite is a bearer token: if it leaks into a group chat, a stranger becomes a writer in your game, and nobody can tell.
-2. **Trust the display name.** Show the joiner's name. Rejected: the name is self-asserted, so anybody can claim to be "Dad".
-3. **Out-of-band code check.** Both devices derive the same short code from the two writer keys; the players compare it over a channel they already trust (a call, in person) before the game proceeds.
-4. **Pre-shared passphrase or QR in person.** Strongest, but removes the point of an invite you can send remotely.
+- **Trust the invite link.** Simple, but if the link leaks, a stranger can join and nobody notices.
+- **Trust the display name.** Anyone can type any name.
+- **Compare a short code.** Both phones work out the same code from the two keys, and the players compare it on a call or in person.
+- **Meet in person** (QR code or passphrase). The strongest option, but you can no longer invite someone remotely.
 
-**What I chose: option 3.** `workers/verifyCode.js` hashes the host key and the joiner's writer key (sorted, so both sides get the same result) with a domain-separation context and renders 30 bits as 6 Crockford base32 characters, shown as `4F7 · K2Q`. The alphabet drops I, L, O and U so a code read aloud is hard to mishear. The host reads the key from `pass.listWriters()`, which is written from the authenticated pairing handshake, and never from the self-asserted `player:<key>` record. Confirmation is stored in a device-local file, so it is never replicated into the vault and a peer cannot forge it.
+**What I chose: comparing a short code.** `workers/verifyCode.js` hashes both keys into 6 characters, shown as `4F7 · K2Q`. The alphabet leaves out I, L, O and U so the code is easy to read aloud. The key comes from Autopass's writer list, which is set during pairing, not from anything the guest wrote. A "Match" is saved only on this phone, so another phone can't fake it.
 
-If the codes differ, **"They don't"** does two things depending on who you are. The host removes the writer (`removeWriter`). A viewer was never added to the base, so there is nothing to remove, and a guest cannot evict the host; in both cases the game is marked **compromised** locally and the only action left is to leave it.
+If the codes don't match, the host removes the player. A guest or viewer can't remove anyone, so the game is marked as compromised and their only option is to leave it.
 
-Roles are chosen _before_ the invite exists (`readOnly` is baked into it), shown as a picker on New game and switchable on the Invite screen, and a read-only player carries a `viewer` badge on the home list.
+The role is chosen before the invite is made, because it is part of the invite. Viewers get a badge on Home.
 
 **What I gave up**
 
-- 30 bits is not a cryptographic fingerprint. It defends against an interloper who has to guess in one attempt, not an attacker who can grind for a colliding key pair offline. It is a social check that is cheap for the humans, not a replacement for verifying the full key.
-- Verification is voluntary and per device. Nothing stops a player from tapping "Match" without comparing, and the other device cannot tell.
-- A rejected viewer cannot be evicted by the host from the base, only avoided.
+- 6 characters (30 bits) stops a casual intruder, not a determined attacker who can try many keys offline.
+- Nothing makes players actually compare. They can just tap "Match".
+- The host can't remove a viewer, only leave the game.
 
-**What would change my mind.** If invites were commonly shared in public channels, I would add a one-time, host-approved join (the host must accept before the guest can write) instead of relying on after-the-fact comparison. If users skipped the check in practice, I would make play inert until it was confirmed rather than just prompting.
+**What would change my mind.** If invites were often shared in public, I'd make the host approve each join. If people skipped the check, I'd block play until the code is confirmed.
 
 ### 2. The worker boundary
 
-**The question.** What belongs in the Bare worker vs the React Native UI, and what does the message protocol look like?
+**Question.** What belongs in the Bare worker, what belongs in React Native, and how do they talk?
 
-**Options considered**
+**Options**
 
-1. **Thin worker, rich UI.** Worker exposes raw Autopass calls; the UI owns everything else.
-2. **Fat worker.** The worker also knows the game: scores, rounds, who may pick, and pushes ready-made view models.
-3. **Worker as storage and trust boundary only.** The worker owns I/O, keys, pairing and anything that must not leak to the UI; the UI owns interpretation of records.
+- **Thin worker.** It exposes raw Autopass calls and the app does everything else.
+- **Fat worker.** It also runs the game rules and sends ready-made data for each screen.
+- **In between.** The worker owns storage, networking and trust. The app owns the game rules.
 
-**What I chose: option 3.**
+**What I chose: in between.**
 
-In the worker:
+- **Worker:** vaults and files on disk, pairing and invites, the writer list, verification codes, and flags that must stay on this phone (confirmed players, compromised games, games left).
+- **App:** the game rules (deck, rounds and score, in `src/utils/`) and everything on screen, in one zustand store (`useWorker`).
 
-- Corestore directories and file locks, vault lifecycle, and the list of open games (`game-vaults` core)
-- Pairing, invites, the timeout, and the authenticated writer list
-- Verification codes and the _device-local_ flags (confirmed players, compromised games, vaults left), which must never replicate into the vault
-- File bytes, which are only sent on demand
-
-In React Native:
-
-- Game rules: deck selection, rounds, scoring, winner (`src/utils/play.ts`, `deck.ts`, `gameCard.ts`)
-- All state shown on screen, held in one zustand store (`useWorker`)
-
-Protocol principles: JSON frames with a `type`; the worker pushes **full state** (`games`) on every vault `update`, and the UI never asks for a diff, so a missed message cannot leave the screen out of step. Bursts of updates are coalesced into one push. Requests are serialized in arrival order. Reply messages that answer a request carry a client-chosen `ref`, so concurrent screens cannot read each other's reply. Errors always say which action failed, and which request when it carried a `ref`.
+The worker sends the full state after every change, so the app can't drift out of sync.
 
 **What I gave up**
 
-- Full-state pushes are `O(all entries)` on every update. Fine for a three-to-ten card game, but it would need diffs or paging for a large vault.
-- Game rules live in the UI, so an old client and a new client could disagree on a score if the rules change. A worker-side rules version in the `game` record would be needed.
-- Two players could briefly see different scores while a replica catches up. The UI treats the vault as eventually consistent and does not claim a round is final until both picks exist.
-- `src/types.d.ts` hand-declares the pipe types, so the protocol is typed on the UI side only and nothing checks the worker against it at build time.
+- Sending the full state gets slow with large vaults. That's fine for a 10-card game.
+- The rules live in the app, so two app versions with different rules could disagree on a score.
+- The message types are declared only on the app side, so nothing checks the worker against them.
 
-**What would change my mind.** If a second client (a desktop app, a bot) needed to play, I would move scoring into a shared module used by both sides, or into the worker, so the rules exist once. If vaults got large, I would switch from full pushes to per-game or diffed updates.
+**What would change my mind.** If a second client needed to play (a desktop app or a bot), I'd move the rules into a module both sides share. If vaults got large, I'd send only what changed.
 
-## Running it <a name="running"></a>
+## Running it
 
-Built with [Expo][expo] SDK 55 from the [`hello-pear-react-native`][hello-pear-react-native] template. Needs Node >= 20.19.4, and for iOS Xcode >= 26.2 (iOS 15.1+) or for Android API 29+.
+Built with [Expo][expo] SDK 55 from the [`hello-pear-react-native`][hello-pear-react-native] template. You need Node 20.19.4 or later, plus Xcode 26.2+ for iOS or Android API 29+.
 
 ```sh
 npm install
-npm run bundle:bare   # builds src/worker.bundle.js, required before the first run
+npm run bundle:bare   # build the worker, needed before the first run
 npm run ios           # or: npm run android
-npm test              # prettier, lunte and jest; also runs in CI
+npm test              # prettier, lint and jest
 ```
 
-- **Rebuild the worker by hand.** Rerun `npm run bundle:bare` after changing `workers/` or a package the worker imports. Nothing does it automatically, and the app keeps running the old worker.
-- **`upgrade` must be a real link.** An invalid `package.json` `upgrade` kills the worklet at boot, even in development, so `npm run ios` and `npm run android` check it first. Create one with `pear touch`.
-- **Worker logs are in the system log**, not Metro: `xcrun simctl spawn booted log stream` on iOS, `adb logcat` on Android.
-- **`ios/` and `android/` are generated.** They are gitignored; change `app.json` or the config plugin and run `npm run prebuild`.
+- Run `npm run bundle:bare` again after changing anything in `workers/`. Otherwise the app keeps running the old worker.
+- `upgrade` in `package.json` must be a real Pear link, or the worker crashes on start. Create one with `pear touch`.
+- Worker logs go to the system log, not Metro: `xcrun simctl spawn booted log stream` on iOS, `adb logcat` on Android.
+- `ios/` and `android/` are generated and gitignored. To regenerate them, run `npm run prebuild`.
 
-## Updates and releases <a name="version-management"></a>
+## Updates and releases
 
-The worker follows the `upgrade` drive with `pear-mobile`. When a newer version arrives, Home offers **Apply update**, which installs the JavaScript bundle under `pear-runtime/ota/` and reloads. Patched native boot code picks that bundle only if its version is greater than the native version, and only in release builds, so test updates with `npm run production:ios` or `npm run production:android`.
+The app updates itself peer to peer, using the template's update flow. When an update arrives, Home shows **Apply update**. Updates only apply in release builds (`npm run production:ios` or `npm run production:android`).
 
-`package.json` `version` is the only version to edit, and native and OTA releases share its sequence. Never reuse or lower a published version, and a new native release must be greater than every OTA already published. `pear.json` `updates.minver` is the oldest native version a payload runs on; clients below it skip the payload and see a prompt to update from the store.
+To release:
 
-| Release         | Steps                                                                                                                                                               |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| JavaScript only | Bump `version`, leave `minver`, then `npm run update` and stage                                                                                                     |
-| Native          | Set `version` above every earlier release and `minver` to the same value, `npm run prebuild`, build and publish through the stores, then `npm run update` and stage |
-
-### Deploying <a name="deployments"></a>
-
-`npm run update` assembles `dist/`, which is the deployment directory:
+1. Raise `version` in `package.json`. Never reuse or lower it.
+2. For a native release, also set `updates.minver` in `pear.json` to the same version, and publish through the app stores.
+3. Build and publish the update:
 
 ```sh
+npm run update
 pear stage <upgrade link> dist
 pear seed <upgrade link>
 ```
 
-Provisioning, multisig and release lines are covered by the [Pear deployment docs][pear-deployments]. `productName` must match the `out/<platform>/super-trump-furlas` paths in the `bundle:react-native` and `build` scripts, because the updater looks for `/by-arch/<host>/app/<productName>`.
+See the [Pear deployment docs][pear-deployments] for multisig and release lines.
 
-## Troubleshooting <a name="troubleshooting"></a>
+## Troubleshooting
 
-- **The UI renders but no data ever arrives:** the worklet died at boot. Check the system log; the usual cause is an invalid `upgrade` link.
-- **A worker change has no effect:** the bundle is stale. Rerun `npm run bundle:bare` and relaunch.
-- **The app did not update:** check that `version` was bumped, the drive is seeded, the `upgrade` link is right, and this is a release build.
-- **An update downloaded but the old bundle still runs:** native boot needs both `app.bundle` and `package.json` in `pear-runtime/ota/`, and `ios/` and `android/` generated by the current plugin.
+- **The app shows no data:** the worker crashed on start, usually because of a bad `upgrade` link. Check the system log.
+- **A worker change does nothing:** run `npm run bundle:bare` and relaunch.
+- **The app didn't update:** check that `version` was raised, the link is seeded, and you're on a release build.
 
 ## License
 
