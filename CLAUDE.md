@@ -14,6 +14,11 @@ All app files (screens, components, etc.) live inside `src/`.
 | Form component      | `src/forms/`      |
 | Utility function    | `src/utils/`      |
 | Navigation          | `src/navigation/` |
+| Theme and styling   | `src/styles/`     |
+
+## Styling
+
+Import `StyleSheet` from `react-native-unistyles`, never from `react-native`. Take colors, spacing and type values from the theme in `src/styles/theme.ts` instead of hardcoding them.
 
 ## Navigation
 

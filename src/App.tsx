@@ -4,7 +4,8 @@ import { useState, useEffect, useRef } from 'react'
 import { LinearGradient } from 'expo-linear-gradient'
 import { reloadAppAsync } from 'expo-modules-core'
 import { StatusBar } from 'expo-status-bar'
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Platform, Pressable, Text, View } from 'react-native'
+import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 import PearRuntime from 'pear-mobile'
 
 import FramedStream from 'framed-stream'
@@ -15,6 +16,7 @@ import { version, upgrade, name, productName } from '../package.json'
 const appName = productName ?? name
 
 export default function App() {
+  const { theme } = useUnistyles()
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
   const [applyUpdate, setApplyUpdate] = useState<(() => void) | null>(null)
@@ -90,7 +92,7 @@ export default function App() {
 
   return (
     <LinearGradient
-      colors={['#21c437', '#0e4f15']}
+      colors={[theme.colors.gradientStart, theme.colors.gradientEnd]}
       end={{ x: 1, y: 1 }}
       start={{ x: 0, y: 0 }}
       style={styles.container}
@@ -111,10 +113,7 @@ export default function App() {
                 setStatus('failed')
               }
             }}
-            style={({ pressed }) => [
-              styles.updateButton,
-              (pressed || status === 'applying') && styles.updateButtonActive
-            ]}
+            style={({ pressed }) => styles.updateButton(pressed || status === 'applying')}
           >
             <Text style={styles.updateButtonText}>
               {status === 'applying' ? 'Updating...' : 'Apply update'}
@@ -127,7 +126,7 @@ export default function App() {
   )
 }
 
-const styles = StyleSheet.create({
+const styles = StyleSheet.create((theme) => ({
   container: {
     flex: 1,
     alignItems: 'center',
@@ -137,28 +136,25 @@ const styles = StyleSheet.create({
     alignItems: 'center'
   },
   title: {
-    color: '#fff',
-    fontSize: 48,
-    fontWeight: '700',
+    color: theme.colors.onPrimary,
+    fontSize: theme.fontSizes.xxl,
+    fontWeight: theme.fontWeights.bold,
     textAlign: 'center',
-    textShadowColor: 'rgba(0, 0, 0, 0.3)',
+    textShadowColor: theme.colors.textShadow,
     textShadowOffset: { width: 2, height: 2 },
     textShadowRadius: 4
   },
-  updateButton: {
-    marginTop: 20,
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    borderWidth: 2,
-    borderColor: '#fff',
-    borderRadius: 8,
-    backgroundColor: '#008000'
-  },
-  updateButtonActive: {
-    backgroundColor: '#adff2f'
-  },
+  updateButton: (active: boolean) => ({
+    marginTop: theme.spacing.md,
+    paddingHorizontal: theme.spacing.lg,
+    paddingVertical: theme.spacing.sm,
+    borderWidth: theme.borderWidths.md,
+    borderColor: theme.colors.onPrimary,
+    borderRadius: theme.radii.md,
+    backgroundColor: active ? theme.colors.primaryActive : theme.colors.primary
+  }),
   updateButtonText: {
-    color: '#fff',
-    fontSize: 18
+    color: theme.colors.onPrimary,
+    fontSize: theme.fontSizes.md
   }
-})
+}))
