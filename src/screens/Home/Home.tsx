@@ -2,12 +2,12 @@ import { LinearGradient } from 'expo-linear-gradient'
 import { StatusBar } from 'expo-status-bar'
 import { useNavigation } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
-import { useEffect, useRef, useState } from 'react'
-import { Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { FlatList, Platform, Pressable, Text, TextInput, View } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
-import { GameCard } from '@/components/GameCard'
-import { useWorker } from '@/hooks/useWorker'
+import { GAME_CARD_HEIGHT, GameCard } from '@/components/GameCard'
+import { useWorker, type WorkerGame } from '@/hooks/useWorker'
 import { GamesRoutes } from '@/navigation/routes'
 import { GamesStackParamList } from '@/navigation/types/navigation'
 import { toGameCard } from '@/utils/gameCard'
@@ -32,6 +32,20 @@ export function Home() {
     knownIds.current = null
     navigation.navigate(GamesRoutes.PLAY, { gameId: joined.id })
   }, [games, navigation])
+
+  // The worker lists games in the order they were created or joined here, so reverse for newest first
+  const orderedGames = useMemo(() => [...games].reverse(), [games])
+
+  const keyExtractor = useCallback(({ id }: WorkerGame) => id, [])
+
+  const getItemLayout = useCallback(
+    (_: ArrayLike<WorkerGame> | null | undefined, index: number) => ({
+      length: GAME_CARD_HEIGHT,
+      offset: (GAME_CARD_HEIGHT + theme.spacing.xs) * index,
+      index
+    }),
+    [theme.spacing.xs]
+  )
 
   useEffect(() => {
     if (error?.action === 'join') knownIds.current = null
@@ -64,11 +78,7 @@ export function Home() {
       start={{ x: 0, y: 0 }}
       style={styles.container}
     >
-      <ScrollView
-        automaticallyAdjustKeyboardInsets
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps='handled'
-      >
+      <View style={styles.header}>
         <Text style={styles.title}>Sealed Trumps</Text>
         <Text style={styles.subtitle}>
           Make a deck from your own photos, pick a card, and reveal together. Phone to phone, with
@@ -119,18 +129,21 @@ export function Home() {
         {error?.action === 'join' && <Text style={styles.joinError}>{error.message}</Text>}
 
         <Text style={styles.sectionTitle}>YOUR GAMES</Text>
-        <View style={styles.list}>
-          {games.map((game) => (
-            <GameCard
-              game={toGameCard(game)}
-              key={game.id}
-              onPress={() => navigation.navigate(GamesRoutes.PLAY, { gameId: game.id })}
-            />
-          ))}
-        </View>
-
-        <Text style={styles.version}>v{version}</Text>
-      </ScrollView>
+      </View>
+      <FlatList
+        contentContainerStyle={styles.list}
+        data={orderedGames}
+        keyboardShouldPersistTaps='handled'
+        getItemLayout={getItemLayout}
+        keyExtractor={keyExtractor}
+        ListFooterComponent={<Text style={styles.version}>v{version}</Text>}
+        renderItem={({ item }) => (
+          <GameCard
+            game={toGameCard(item)}
+            onPress={() => navigation.navigate(GamesRoutes.PLAY, { gameId: item.id })}
+          />
+        )}
+      />
       <StatusBar style='light' />
     </LinearGradient>
   )
@@ -140,7 +153,7 @@ const styles = StyleSheet.create((theme, rt) => ({
   container: {
     flex: 1
   },
-  content: {
+  header: {
     gap: theme.spacing.md,
     padding: theme.spacing.md,
     paddingTop: rt.insets.top + theme.spacing.xl
@@ -237,7 +250,9 @@ const styles = StyleSheet.create((theme, rt) => ({
     letterSpacing: 1
   },
   list: {
-    gap: theme.spacing.xs
+    gap: theme.spacing.xs,
+    paddingHorizontal: theme.spacing.md,
+    paddingBottom: theme.spacing.md
   },
   version: {
     color: theme.colors.textMuted,

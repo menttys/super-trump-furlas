@@ -1,6 +1,8 @@
 import { Pressable, Text, View } from 'react-native'
 import { StyleSheet } from 'react-native-unistyles'
 
+import { theme } from '@/styles/theme'
+
 export type GameBadge = 'yourTurn' | 'offline' | 'none'
 
 export type Game = {
@@ -11,6 +13,10 @@ export type Game = {
   score: string
   badge: GameBadge
 }
+
+// Fixed so lists can skip measuring rows: the score box plus the card's padding and border
+export const GAME_CARD_HEIGHT =
+  theme.sizes.button + theme.spacing.sm * 2 + theme.borderWidths.sm * 2
 
 const BADGE_LABELS: Record<Exclude<GameBadge, 'none'>, string> = {
   yourTurn: 'Your turn',
@@ -46,6 +52,7 @@ const styles = StyleSheet.create((theme) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: theme.spacing.sm,
+    height: GAME_CARD_HEIGHT,
     padding: theme.spacing.sm,
     borderWidth: theme.borderWidths.sm,
     borderColor: theme.colors.border,
