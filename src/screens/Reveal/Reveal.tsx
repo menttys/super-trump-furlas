@@ -3,7 +3,7 @@ import type { RouteProp } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
 import { LinearGradient } from 'expo-linear-gradient'
 import { StatusBar } from 'expo-status-bar'
-import { useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Easing, Pressable, Text, View } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
@@ -15,6 +15,7 @@ import { GamesStackParamList } from '@/navigation/types/navigation'
 import { toPlayState } from '@/utils/play'
 
 const FLIP_MS = 700
+const AUTO_STATS_SECONDS = 20
 
 type Side = 'me' | 'them'
 
@@ -43,6 +44,33 @@ export function Reveal() {
     ]).start()
   }, [flip, verdict])
 
+  const total = play?.hand.length ?? 0
+  const last = total > 0 && params.round >= total
+  const [secondsLeft, setSecondsLeft] = useState(AUTO_STATS_SECONDS)
+
+  const toStats = useCallback(
+    // Reset so Play is gone from the stack and back from the results can't return to it
+    () =>
+      navigation.reset({
+        index: 1,
+        routes: [
+          { name: GamesRoutes.HOME },
+          { name: GamesRoutes.GAME_OVER, params: { gameId: params.gameId } }
+        ]
+      }),
+    [navigation, params.gameId]
+  )
+
+  // After the last round the results open on their own; leaving by hand unmounts this and cancels it
+  useEffect(() => {
+    if (!last) return
+    const timer = setInterval(() => setSecondsLeft((s) => s - 1), 1000)
+    return () => clearInterval(timer)
+  }, [last])
+  useEffect(() => {
+    if (last && secondsLeft <= 0) toStats()
+  }, [last, secondsLeft, toStats])
+
   if (!game || !play || !result) {
     return (
       <LinearGradient
@@ -54,8 +82,6 @@ export function Reveal() {
     )
   }
 
-  const total = play.hand.length
-  const last = params.round >= total
   const opponentName = play.opponent ?? 'Opponent'
   const myPoints = result.mine?.points ?? 0
   const theirPoints = result.theirs?.points ?? 0
@@ -79,7 +105,7 @@ export function Reveal() {
   const theirScore = upTo.filter(({ outcome }) => outcome === 'loss').length
 
   const next = () => {
-    if (last) navigation.replace(GamesRoutes.GAME_OVER, { gameId: params.gameId })
+    if (last) toStats()
     else navigation.goBack()
   }
 
@@ -184,7 +210,9 @@ export function Reveal() {
       </View>
 
       <Pressable onPress={next} style={({ pressed }) => styles.button(pressed)}>
-        <Text style={styles.buttonText}>{last ? 'See results' : 'Next round'}</Text>
+        <Text style={styles.buttonText}>
+          {last ? `See results (${Math.max(secondsLeft, 0)}s)` : 'Next round'}
+        </Text>
       </Pressable>
     </LinearGradient>
   )

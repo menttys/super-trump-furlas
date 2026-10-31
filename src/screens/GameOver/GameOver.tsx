@@ -20,7 +20,7 @@ export function GameOver() {
   const game = games.find(({ id }) => id === params.gameId)
   const play = useMemo(() => (game ? toPlayState(game) : null), [game])
 
-  const home = () => navigation.navigate(GamesRoutes.HOME)
+  const back = () => navigation.navigate(GamesRoutes.HOME)
 
   if (!play) {
     return (
@@ -51,8 +51,8 @@ export function GameOver() {
     >
       <StatusBar style='light' />
       <View style={styles.header}>
-        <Pressable hitSlop={12} onPress={home}>
-          <Text style={styles.close}>✕</Text>
+        <Pressable accessibilityLabel='Back' hitSlop={12} onPress={back}>
+          <Text style={styles.back}>←</Text>
         </Pressable>
         <Text numberOfLines={1} style={styles.gameName}>
           {play.name}
@@ -111,7 +111,7 @@ const styles = StyleSheet.create((theme, rt) => ({
     justifyContent: 'space-between',
     gap: theme.spacing.md
   },
-  close: {
+  back: {
     color: theme.colors.text,
     fontSize: theme.fontSizes.lg
   },

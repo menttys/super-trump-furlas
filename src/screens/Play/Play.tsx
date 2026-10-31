@@ -165,7 +165,7 @@ export function Play() {
           </Text>
         </View>
 
-        <View style={styles.status}>
+        <View style={styles.status(play.opponentPicked)}>
           <View style={styles.statusText}>
             <Text style={styles.statusTitle}>{status}</Text>
             <Text style={styles.statusDetail}>{statusDetail}</Text>
@@ -342,17 +342,17 @@ const styles = StyleSheet.create((theme, rt) => ({
     color: theme.colors.textMuted,
     fontSize: theme.fontSizes.sm
   },
-  status: {
+  status: (opponentPicked: boolean) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: theme.spacing.sm,
     paddingVertical: theme.spacing.sm,
     paddingHorizontal: theme.spacing.md,
     borderWidth: theme.borderWidths.sm,
-    borderColor: theme.colors.border,
+    borderColor: opponentPicked ? theme.colors.winBorder : theme.colors.border,
     borderRadius: theme.radii.xl,
-    backgroundColor: theme.colors.surface
-  },
+    backgroundColor: opponentPicked ? theme.colors.winSoft : theme.colors.surface
+  }),
   statusThumb: {
     width: 44,
     height: 60,

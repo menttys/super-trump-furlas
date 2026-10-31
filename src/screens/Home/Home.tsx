@@ -1,8 +1,8 @@
 import { LinearGradient } from 'expo-linear-gradient'
 import { StatusBar } from 'expo-status-bar'
-import { useNavigation } from '@react-navigation/native'
+import { useIsFocused, useNavigation } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { FlatList, Image, Platform, Pressable, Text, View } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
@@ -11,6 +11,7 @@ import { useWorker, type WorkerGame } from '@/hooks/useWorker'
 import { GamesRoutes, RootRoutes } from '@/navigation/routes'
 import { GamesStackParamList, RootStackParamList } from '@/navigation/types/navigation'
 import { toGameCard } from '@/utils/gameCard'
+import { toPlayState } from '@/utils/play'
 
 import { version } from '../../../package.json'
 
@@ -34,6 +35,25 @@ export function Home() {
       streak: streakEnd === -1 ? results.length : streakEnd
     }
   }, [orderedGames])
+
+  // A game that finishes while Home is showing opens its results
+  const focused = useIsFocused()
+  const finishedIds = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    const finished = new Set(
+      games
+        .filter((game) => {
+          const play = toPlayState(game)
+          return play.hand.length > 0 && play.results.length >= play.hand.length
+        })
+        .map(({ id }) => id)
+    )
+    const previous = finishedIds.current
+    finishedIds.current = finished
+    if (!previous || !focused) return
+    const gameId = [...finished].find((id) => !previous.has(id))
+    if (gameId) navigation.navigate(GamesRoutes.GAME_OVER, { gameId })
+  }, [games, focused, navigation])
 
   const keyExtractor = useCallback(({ id }: WorkerGame) => id, [])
 
@@ -125,12 +145,19 @@ export function Home() {
         getItemLayout={getItemLayout}
         keyExtractor={keyExtractor}
         ListFooterComponent={<Text style={styles.version}>v{version}</Text>}
-        renderItem={({ item }) => (
-          <GameCard
-            game={toGameCard(item)}
-            onPress={() => navigation.navigate(GamesRoutes.PLAY, { gameId: item.id })}
-          />
-        )}
+        renderItem={({ item }) => {
+          const game = toGameCard(item)
+          return (
+            <GameCard
+              game={game}
+              onPress={() =>
+                game.result === 'none'
+                  ? navigation.navigate(GamesRoutes.PLAY, { gameId: item.id })
+                  : navigation.navigate(GamesRoutes.GAME_OVER, { gameId: item.id })
+              }
+            />
+          )
+        }}
       />
       <StatusBar style='light' />
     </LinearGradient>
