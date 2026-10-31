@@ -40,7 +40,7 @@ a client that lacks it. As written today it still never reaches the UI:
    `minver-required` on the `PearRuntime` instance, while `hello-pear-worker` listens
    for `update-incompatible` — a name nothing in `pear-runtime`, `pear-mobile`,
    `pear-runtime-updater` or `hello-pear-worker` ever emits. The `minver-required` pipe
-   frame is therefore never written, and `App.tsx`'s "Update available on the App
+   frame is therefore never written, and `Home.tsx`'s "Update available on the App
    Store" state is unreachable.
 
 Note also that `_skipUpdate` reads `pear.json` from the **drive head** while comparing
@@ -67,7 +67,7 @@ needs at least native version X."
   produces an OTA directory whose `package.json` is missing, and native boot silently
   falls back to the shipped bundle because its guard requires both files.
 - **A failed apply hangs the UI.** The worker has no try/catch around
-  `await pear.updater.applyUpdate()` and never sends a failure frame; `App.tsx` parses a
+  `await pear.updater.applyUpdate()` and never sends a failure frame; `Home.tsx` parses a
   `pear:updateFailed` frame that nothing writes. Any throw leaves the button stuck on
   "Updating..." forever. Real update UX needs a try/catch plus a failure reply in the
   worker.

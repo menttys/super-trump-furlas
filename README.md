@@ -127,7 +127,7 @@ Committing a real development link is safe — the link only selects which drive
 npm run bundle:bare
 ```
 
-Packs the worker for the BareKit runtime with [bare-pack][bare-pack], targeting iOS arm64, the iOS arm64 and x64 simulators, and Android arm64. The output, `src/worker.bundle.js`, is gitignored and is imported directly by `src/App.tsx`. Rerun it after every change to `workers/main.js` or to a package the worker imports: nothing rebuilds it automatically, and a stale bundle fails silently because the app still boots and the UI still looks normal.
+Packs the worker for the BareKit runtime with [bare-pack][bare-pack], targeting iOS arm64, the iOS arm64 and x64 simulators, and Android arm64. The output, `src/worker.bundle.js`, is gitignored and is imported directly by `src/screens/Home/Home.tsx`. Rerun it after every change to `workers/main.js` or to a package the worker imports: nothing rebuilds it automatically, and a stale bundle fails silently because the app still boots and the UI still looks normal.
 
 ### Run <a name="run"></a>
 
@@ -212,7 +212,7 @@ The React Native side starts it with the static `PearRuntime.run()` from `pear-m
 
 ```js
 import PearRuntime from 'pear-mobile'
-import bundle from './worker.bundle.js'
+import bundle from '../../worker.bundle.js'
 
 const IPC = PearRuntime.run('/worker.bundle', bundle, argv)
 ```

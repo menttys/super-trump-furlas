@@ -1,9 +1,9 @@
 import { StyleSheet } from 'react-native-unistyles'
 
-import { lightTheme } from './theme'
+import { theme } from './theme'
 
 const themes = {
-  light: lightTheme
+  light: theme
 }
 
 type AppThemes = typeof themes

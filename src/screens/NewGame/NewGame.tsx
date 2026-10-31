@@ -1,7 +1,7 @@
 import { Text, View } from 'react-native'
 import { StyleSheet } from 'react-native-unistyles'
 
-export default function NewGame() {
+export function NewGame() {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>New Game</Text>

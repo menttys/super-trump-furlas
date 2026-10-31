@@ -4,7 +4,7 @@
 > startup, IPC or bundling. Only non-obvious, code-verified facts — the code is the
 > reference for everything else. Index: [AGENTS.md](../AGENTS.md).
 
-React Native view (`src/App.tsx`) ↔ `FramedStream` over the BareKit IPC duplex ↔ Bare
+React Native view (`src/screens/Home/Home.tsx`) ↔ `FramedStream` over the BareKit IPC duplex ↔ Bare
 worklet (`workers/main.js` → the `hello-pear-worker` package: swarm + corestore +
 updater). The code is small — read it for the wiring; below are only the non-obvious
 facts.
@@ -50,14 +50,14 @@ facts.
   a global `AppState` listener that calls `suspend()` on `background` and `resume()` on
   `active` for every live worklet. Backgrounded P2P work stops; do not assume the swarm
   keeps replicating while the app is not foregrounded.
-- **Nothing terminates the worklet.** `App.tsx`'s effect cleanup destroys the pipe but
+- **Nothing terminates the worklet.** `Home.tsx`'s effect cleanup destroys the pipe but
   never calls `worklet.terminate()`, and the effect holds no reference to the worklet —
   `PearRuntime.run()` returns only the IPC. Every effect re-run (Fast Refresh, a remount)
   starts another worklet against the same storage directory, so two Corestores contend
   for the same files. Restart the app rather than trusting a hot reload when debugging
   worker behavior.
 - The pipe protocol is plain UTF-8 strings matched by exact equality. The worker
-  `console.log`s any frame it does not recognize; `App.tsx` silently drops any frame it
+  `console.log`s any frame it does not recognize; `Home.tsx` silently drops any frame it
   does not recognize, including the `Hello from worker` greeting the worker sends on
   every boot.
 - `console.log` inside the worklet does not reach the Metro console — BareKit writes it

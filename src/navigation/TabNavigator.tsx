@@ -1,8 +1,8 @@
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
 import { NavigationContainer } from '@react-navigation/native'
 
-import Home from '@/screens/Home/home'
-import NewGame from '@/screens/NewGame/newGame'
+import { Home } from '@/screens/Home'
+import { NewGame } from '@/screens/NewGame'
 
 import { TabRoutes } from './routes'
 import { TabParamList } from './types/navigation'

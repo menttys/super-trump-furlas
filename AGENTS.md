@@ -16,7 +16,7 @@ targeting `main`; there are no unit tests. [README](README.md) is the human
 build/deployment manual.
 
 Key fact: **the updater never runs in React Native, and applying an update is not what
-makes it take effect.** `src/App.tsx` only starts a Bare worklet and exchanges UTF-8
+makes it take effect.** `src/screens/Home/Home.tsx` only starts a Bare worklet and exchanges UTF-8
 frames with it — Corestore, Hyperswarm and the updater all live inside the worklet.
 Applying an update writes `app.bundle` + `package.json` into
 `<persistent>/pear-runtime/ota/`; which bundle actually boots is decided by **native
@@ -44,7 +44,7 @@ npm run format               # prettier . --write
 npm test                     # prettier . --check && lunte   (= CI)
 ```
 
-`src/worker.bundle.js` is a gitignored build artifact that `src/App.tsx` imports
+`src/worker.bundle.js` is a gitignored build artifact that `src/screens/Home/Home.tsx` imports
 directly. Nothing rebuilds it automatically: **after any change to `workers/main.js` or
 to a package the worker pulls in, re-run `npm run bundle:bare`** or the app keeps
 running the previous worker. A stale bundle fails silently — the app boots and the UI
@@ -69,13 +69,13 @@ tarballs or replacing the specs.
 
 ## Contracts: editing one side breaks the other, often silently
 
-- Worker argv is positional across a package boundary: `src/App.tsx` passes
+- Worker argv is positional across a package boundary: `src/screens/Home/Home.tsx` passes
   `[updates, version, upgrade, appName]` to `PearRuntime.run()` ↔ `hello-pear-worker`
   reads them through `argv = (i) => Bare.argv[i + (isBareKit ? 0 : 2)]` as
   `updates, version, upgrade, name, dir, app`. Mobile supplies only the first four; the
   offset is `0` under BareKit and `2` on desktop, because a worklet's argv has no
   executable path or entry path. Adding an argument means editing both repos
-- Updates flag polarity: `App.tsx` sends `(!__DEV__).toString()` ↔ the worker computes
+- Updates flag polarity: `Home.tsx` sends `(!__DEV__).toString()` ↔ the worker computes
   `updates: argv(0) !== 'false'`. Development sends the string `'false'` and disables
   updates; release sends `'true'`. The value is a **string**, and any string other than
   `'false'` enables updates

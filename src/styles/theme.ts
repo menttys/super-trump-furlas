@@ -1,30 +1,96 @@
-export const lightTheme = {
+export const theme = {
   colors: {
-    gradientStart: '#21c437',
-    gradientEnd: '#0e4f15',
-    primary: '#008000',
-    primaryActive: '#adff2f',
-    onPrimary: '#fff',
-    textShadow: 'rgba(0, 0, 0, 0.3)'
+    // Screen background: subtle top-to-bottom indigo gradient
+    gradientStart: '#221E4A',
+    gradientEnd: '#19163A',
+    // Darker gradient behind bottom sheets / modals
+    overlayStart: '#120F2A',
+    overlayEnd: '#0D0B20',
+
+    // Primary action (the "seal" orange)
+    primary: '#FF6A3D',
+    primaryActive: '#FF8A66',
+    primarySoft: 'rgba(255, 106, 61, 0.14)',
+    onPrimary: '#12102A',
+
+    // Accents
+    points: '#F5C451',
+    onPoints: '#12102A',
+    opponent: '#7FB3FF',
+    onOpponent: '#12102A',
+
+    // Text
+    text: '#F4F3FB',
+    textSecondary: '#DCD9EE',
+    textMuted: '#B0ACCC',
+    textShadow: 'rgba(0, 0, 0, 0.3)',
+
+    // Surfaces (translucent so the gradient shows through)
+    surface: 'rgba(255, 255, 255, 0.06)',
+    surfaceRaised: 'rgba(255, 255, 255, 0.09)',
+    surfaceInset: 'rgba(0, 0, 0, 0.22)',
+    input: '#12102A',
+    tabBar: 'rgba(13, 11, 32, 0.72)',
+
+    // Borders
+    border: 'rgba(255, 255, 255, 0.12)',
+    borderStrong: 'rgba(255, 255, 255, 0.22)',
+
+    // Photo placeholder while a card's image is loading
+    placeholder: '#2A2650',
+    placeholderStripe: '#312C5C',
+    placeholderIcon: '#7E78AE',
+
+    // Sync states
+    syncSavedHere: '#B0ACCC',
+    syncOpponentHas: '#7FB3FF',
+    syncRevealed: '#F5C451'
   },
   spacing: {
+    xs: 8,
     sm: 12,
     md: 20,
-    lg: 24
+    lg: 24,
+    xl: 32
   },
   radii: {
-    md: 8
+    sm: 10,
+    md: 12,
+    lg: 14,
+    xl: 18,
+    sheet: 24,
+    pill: 999
   },
   borderWidths: {
-    md: 2
+    sm: 1,
+    md: 2,
+    lg: 3
   },
   fontSizes: {
-    md: 18,
-    xxl: 48
+    xs: 12,
+    sm: 13,
+    md: 16,
+    lg: 20,
+    xl: 28,
+    xxl: 44
   },
   fontWeights: {
+    regular: '400',
+    medium: '500',
+    semibold: '600',
     bold: '700'
+  },
+  fonts: {
+    display: 'SpaceGrotesk',
+    body: 'Inter',
+    mono: 'JetBrainsMono'
+  },
+  sizes: {
+    touchTarget: 44,
+    button: 56,
+    input: 52,
+    tabBar: 84
   }
 } as const
 
-export type AppTheme = typeof lightTheme
+export type AppTheme = typeof theme
