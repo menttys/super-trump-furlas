@@ -3,7 +3,7 @@ import type { RouteProp } from '@react-navigation/native'
 import { LinearGradient } from 'expo-linear-gradient'
 import * as Clipboard from 'expo-clipboard'
 import { StatusBar } from 'expo-status-bar'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Pressable, Share, Text, View } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
@@ -16,18 +16,13 @@ const shorten = (value: string) =>
 
 export function Invite() {
   const { theme } = useUnistyles()
-  const { session, invite, error, send } = useWorker()
+  const { invites, error: workerError } = useWorker()
   const navigation = useNavigation()
   const { params } = useRoute<RouteProp<NewGameStackParamList, NewGameRoutes.INVITE>>()
   const [copied, setCopied] = useState(false)
 
-  const ready = session.status === 'open'
-
-  useEffect(() => {
-    if (ready) send({ type: 'createInvite' })
-  }, [ready, send])
-
-  const link = invite?.invite
+  const link = invites[params.ref]
+  const error = workerError?.action === 'createGame' ? workerError : null
 
   const copy = async () => {
     if (!link) return

@@ -6,13 +6,11 @@ import { useState } from 'react'
 import { Pressable, ScrollView, Text, TextInput } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
-import { useWorker } from '@/hooks/useWorker'
 import { NewGameRoutes } from '@/navigation/routes'
 import { NewGameStackParamList } from '@/navigation/types/navigation'
 
 export function NewGame() {
   const { theme } = useUnistyles()
-  const { send } = useWorker()
   const navigation =
     useNavigation<StackNavigationProp<NewGameStackParamList, NewGameRoutes.NEW_GAME_FORM>>()
   const [gameName, setGameName] = useState('')
@@ -22,7 +20,6 @@ export function NewGame() {
 
   const create = () => {
     if (!canCreate) return
-    send({ type: 'host' })
     navigation.navigate(NewGameRoutes.CREATE_CARDS, {
       gameName: gameName.trim(),
       playerName: playerName.trim()

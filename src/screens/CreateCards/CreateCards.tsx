@@ -8,6 +8,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { DECK_SIZE, useGames } from '@/hooks/useGames'
+import { useWorker } from '@/hooks/useWorker'
 import { NewGameRoutes, RootRoutes } from '@/navigation/routes'
 import { NewGameStackParamList, RootStackParamList } from '@/navigation/types/navigation'
 
@@ -21,7 +22,8 @@ export function CreateCards() {
       >
     >()
   const { params } = useRoute<RouteProp<NewGameStackParamList, NewGameRoutes.CREATE_CARDS>>()
-  const { draftCards, removeCard, startGame } = useGames()
+  const { draftCards, removeCard, clearDraft } = useGames()
+  const { send } = useWorker()
 
   const count = draftCards.length
   const remaining = DECK_SIZE - count
@@ -29,8 +31,10 @@ export function CreateCards() {
 
   const start = () => {
     if (!complete) return
-    startGame(params.gameName, params.playerName)
-    navigation.navigate(NewGameRoutes.INVITE, params)
+    const ref = `${Date.now()}`
+    send({ type: 'createGame', ref, name: params.gameName, playerName: params.playerName })
+    clearDraft()
+    navigation.navigate(NewGameRoutes.INVITE, { ...params, ref })
   }
 
   return (

@@ -13,5 +13,5 @@ export type TabParamList = {
 export type NewGameStackParamList = {
   [NewGameRoutes.NEW_GAME_FORM]: undefined
   [NewGameRoutes.CREATE_CARDS]: { gameName: string; playerName: string }
-  [NewGameRoutes.INVITE]: { gameName: string; playerName: string }
+  [NewGameRoutes.INVITE]: { gameName: string; playerName: string; ref: string }
 }

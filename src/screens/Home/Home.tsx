@@ -4,44 +4,15 @@ import { useState } from 'react'
 import { Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
-import { Game, GameCard } from '@/components/GameCard'
-import { useGames } from '@/hooks/useGames'
+import { GameCard } from '@/components/GameCard'
 import { useWorker } from '@/hooks/useWorker'
+import { toGameCard } from '@/utils/gameCard'
 
 import { version } from '../../../package.json'
 
-// Mocked until games are persisted
-const GAMES: Game[] = [
-  {
-    id: '1',
-    name: 'Five-a-side legends',
-    opponent: 'Álex',
-    detail: 'Round 4 of 5 · Overall',
-    score: '2–1',
-    badge: 'yourTurn'
-  },
-  {
-    id: '2',
-    name: 'Classic cars',
-    opponent: 'Marta',
-    detail: 'Building deck · Horsepower',
-    score: '6/10',
-    badge: 'offline'
-  },
-  {
-    id: '3',
-    name: 'Street food',
-    opponent: 'Diego',
-    detail: 'Finished · Spiciness',
-    score: '3–2',
-    badge: 'none'
-  }
-]
-
 export function Home() {
   const { theme } = useUnistyles()
-  const { update, send } = useWorker()
-  const { games } = useGames()
+  const { update, send, games, joining: joiningGame, error } = useWorker()
   const { status } = update
   const applying = status === 'applying' || status === 'applied'
   const [joining, setJoining] = useState(false)
@@ -61,7 +32,7 @@ export function Home() {
   const join = () => {
     const trimmed = inviteInput.trim()
     if (!trimmed) return
-    send({ type: 'pair', invite: trimmed })
+    send({ type: 'join', invite: trimmed })
     setInviteInput('')
     setJoining(false)
   }
@@ -124,10 +95,13 @@ export function Home() {
           </Pressable>
         )}
 
+        {joiningGame && <Text style={styles.joinStatus}>Joining game…</Text>}
+        {error?.action === 'join' && <Text style={styles.joinError}>{error.message}</Text>}
+
         <Text style={styles.sectionTitle}>YOUR GAMES</Text>
         <View style={styles.list}>
-          {[...games, ...GAMES].map((game) => (
-            <GameCard game={game} key={game.id} />
+          {games.map((game) => (
+            <GameCard game={toGameCard(game)} key={game.id} />
           ))}
         </View>
 
@@ -223,6 +197,14 @@ const styles = StyleSheet.create((theme, rt) => ({
     color: theme.colors.onPrimary,
     fontSize: theme.fontSizes.md,
     fontWeight: theme.fontWeights.semibold
+  },
+  joinStatus: {
+    color: theme.colors.textMuted,
+    fontSize: theme.fontSizes.sm
+  },
+  joinError: {
+    color: theme.colors.primary,
+    fontSize: theme.fontSizes.sm
   },
   sectionTitle: {
     color: theme.colors.textMuted,
