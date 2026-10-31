@@ -10,7 +10,9 @@ export enum TabRoutes {
 
 export enum GamesRoutes {
   HOME = 'Games home',
-  PLAY = 'Play'
+  PLAY = 'Play',
+  REVEAL = 'Reveal',
+  GAME_OVER = 'Game over'
 }
 
 export enum NewGameRoutes {

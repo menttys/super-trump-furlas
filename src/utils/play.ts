@@ -5,6 +5,13 @@ const PLAYER_PREFIX = 'player:'
 const HAND_PREFIX = 'hand:'
 const PICK_PREFIX = 'pick:'
 
+export type RoundResult = {
+  round: number
+  mine?: HandCard
+  theirs?: HandCard
+  outcome: 'win' | 'loss' | 'draw'
+}
+
 export type PlayState = {
   name: string
   opponent?: string
@@ -12,6 +19,8 @@ export type PlayState = {
   round: number
   myScore: number
   opponentScore: number
+  // One result per completed round, in play order
+  results: RoundResult[]
   // Card id -> the round it was played in
   usedRounds: Map<string, number>
   myPickId: string | null
@@ -64,6 +73,7 @@ export function toPlayState({ writerKey, entries }: WorkerGame): PlayState {
   let myScore = 0
   let opponentScore = 0
   const usedRounds = new Map<string, number>()
+  const results: RoundResult[] = []
   const opponentHands = entries.filter(
     ({ key }) => key.startsWith(HAND_PREFIX) && key !== `${HAND_PREFIX}${writerKey}`
   )
@@ -77,10 +87,18 @@ export function toPlayState({ writerKey, entries }: WorkerGame): PlayState {
     const mine = byWriter.get(writerKey)
     const theirs = [...byWriter].find(([key]) => key !== writerKey)?.[1]
     if (mine) usedRounds.set(mine, round)
-    const myPoints = hand.find((c) => c.id === mine)?.points ?? 0
-    const theirPoints = theirs ? (opponentCards.get(theirs)?.points ?? 0) : 0
+    const myCard = hand.find((c) => c.id === mine)
+    const theirCard = theirs ? opponentCards.get(theirs) : undefined
+    const myPoints = myCard?.points ?? 0
+    const theirPoints = theirCard?.points ?? 0
     if (myPoints > theirPoints) myScore++
     else if (theirPoints > myPoints) opponentScore++
+    results.push({
+      round,
+      mine: myCard,
+      theirs: theirCard,
+      outcome: myPoints > theirPoints ? 'win' : theirPoints > myPoints ? 'loss' : 'draw'
+    })
     round++
   }
 
@@ -94,6 +112,7 @@ export function toPlayState({ writerKey, entries }: WorkerGame): PlayState {
     round,
     myScore,
     opponentScore,
+    results,
     usedRounds,
     myPickId: current?.get(writerKey) ?? null,
     opponentPicked,

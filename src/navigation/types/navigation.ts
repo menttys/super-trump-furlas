@@ -13,6 +13,8 @@ export type TabParamList = {
 export type GamesStackParamList = {
   [GamesRoutes.HOME]: undefined
   [GamesRoutes.PLAY]: { gameId: string }
+  [GamesRoutes.REVEAL]: { gameId: string; round: number }
+  [GamesRoutes.GAME_OVER]: { gameId: string }
 }
 
 export type NewGameStackParamList = {

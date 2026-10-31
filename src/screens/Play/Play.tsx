@@ -1,5 +1,5 @@
 import { useNavigation, useRoute } from '@react-navigation/native'
-import type { RouteProp } from '@react-navigation/native'
+import type { NavigationProp, RouteProp } from '@react-navigation/native'
 import { LinearGradient } from 'expo-linear-gradient'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -14,7 +14,7 @@ import { toPlayState } from '@/utils/play'
 
 export function Play() {
   const { theme } = useUnistyles()
-  const navigation = useNavigation()
+  const navigation = useNavigation<NavigationProp<GamesStackParamList>>()
   const { params } = useRoute<RouteProp<GamesStackParamList, GamesRoutes.PLAY>>()
   const { games, send, error } = useWorker()
 
@@ -28,6 +28,18 @@ export function Play() {
   useEffect(() => {
     setSelectedId(savedPickId)
   }, [savedPickId, round])
+
+  // Open the reveal when a round completes while this screen is open. Rounds already
+  // finished when the game was opened were revealed before, so they are skipped.
+  const completed = play?.results.length
+  const revealed = useRef<number | null>(null)
+  useEffect(() => {
+    if (completed === undefined) return
+    const seen = revealed.current
+    revealed.current = completed
+    if (seen === null || completed <= seen) return
+    navigation.navigate(GamesRoutes.REVEAL, { gameId: params.gameId, round: completed })
+  }, [completed, navigation, params.gameId])
 
   // A picked card's values fly from its hand slot to the big card
   const cardRefs = useRef(new Map<string, View>())
