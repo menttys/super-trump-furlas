@@ -19,6 +19,12 @@ export const theme = {
     opponent: '#7FB3FF',
     onOpponent: '#12102A',
 
+    // Finished games: won (subtle green) and lost (pink)
+    wonSoft: 'rgba(120, 220, 160, 0.14)',
+    wonBorder: 'rgba(120, 220, 160, 0.35)',
+    lostSoft: 'rgba(255, 130, 180, 0.16)',
+    lostBorder: 'rgba(255, 130, 180, 0.38)',
+
     // Text
     text: '#F4F3FB',
     textSecondary: '#DCD9EE',

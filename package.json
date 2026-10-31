@@ -30,6 +30,9 @@
   },
   "homepage": "https://github.com/menttys/super-trump-furlas",
   "dependencies": {
+    "@expo-google-fonts/inter": "^0.4.2",
+    "@expo-google-fonts/jetbrains-mono": "^0.4.1",
+    "@expo-google-fonts/space-grotesk": "^0.4.1",
     "@react-navigation/bottom-tabs": "^7.21.0",
     "@react-navigation/native": "^7.5.1",
     "@react-navigation/stack": "^7.12.1",
@@ -41,6 +44,7 @@
     "expo": "^55.0.8",
     "expo-build-properties": "~55.0.10",
     "expo-clipboard": "~55.0.17",
+    "expo-font": "~55.0.8",
     "expo-linear-gradient": "~55.0.15",
     "expo-modules-core": "^55.0.17",
     "expo-status-bar": "~55.0.4",

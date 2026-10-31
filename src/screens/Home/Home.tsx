@@ -3,7 +3,7 @@ import { StatusBar } from 'expo-status-bar'
 import { useNavigation } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { FlatList, Platform, Pressable, Text, TextInput, View } from 'react-native'
+import { FlatList, Image, Platform, Pressable, Text, TextInput, View } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { GAME_CARD_HEIGHT, GameCard } from '@/components/GameCard'
@@ -79,7 +79,8 @@ export function Home() {
       style={styles.container}
     >
       <View style={styles.header}>
-        <Text style={styles.title}>Sealed Trumps</Text>
+        <Image source={require('../../../assets/png/illustrations/logo.png')} style={styles.logo} />
+        <Text style={styles.title}>Super Trunfo</Text>
         <Text style={styles.subtitle}>
           Make a deck from your own photos, pick a card, and reveal together. Phone to phone, with
           no server and no account.
@@ -158,15 +159,21 @@ const styles = StyleSheet.create((theme, rt) => ({
     padding: theme.spacing.md,
     paddingTop: rt.insets.top + theme.spacing.xl
   },
+  logo: {
+    width: 64,
+    height: 64,
+    resizeMode: 'contain'
+  },
   title: {
     color: theme.colors.text,
-    fontSize: theme.fontSizes.xxl,
-    fontWeight: theme.fontWeights.bold
+    fontFamily: theme.fonts.display,
+    fontSize: theme.fontSizes.xl
   },
   subtitle: {
     color: theme.colors.textMuted,
-    fontSize: theme.fontSizes.md,
-    lineHeight: 24
+    fontFamily: theme.fonts.body,
+    fontSize: theme.fontSizes.sm,
+    lineHeight: 20
   },
   updateRow: {
     flexDirection: 'row',

@@ -3,6 +3,8 @@ import { StyleSheet } from 'react-native-unistyles'
 
 import { theme } from '@/styles/theme'
 
+export type GameResult = 'won' | 'lost' | 'none'
+
 export type GameBadge = 'yourTurn' | 'offline' | 'none'
 
 export type Game = {
@@ -12,6 +14,7 @@ export type Game = {
   detail: string
   score: string
   badge: GameBadge
+  result?: GameResult
 }
 
 // Fixed so lists can skip measuring rows: the score box plus the card's padding and border
@@ -25,8 +28,11 @@ const BADGE_LABELS: Record<Exclude<GameBadge, 'none'>, string> = {
 
 export function GameCard({ game, onPress }: { game: Game; onPress?: () => void }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => styles.card(pressed)}>
-      <View style={styles.score}>
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => styles.card(pressed, game.result ?? 'none')}
+    >
+      <View style={styles.score(game.result ?? 'none')}>
         <Text style={styles.scoreText(game.badge === 'yourTurn')}>{game.score}</Text>
       </View>
       <View style={styles.info}>
@@ -48,25 +54,42 @@ export function GameCard({ game, onPress }: { game: Game; onPress?: () => void }
 }
 
 const styles = StyleSheet.create((theme) => ({
-  card: (pressed: boolean) => ({
+  card: (pressed: boolean, result: GameResult) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: theme.spacing.sm,
     height: GAME_CARD_HEIGHT,
     padding: theme.spacing.sm,
     borderWidth: theme.borderWidths.sm,
-    borderColor: theme.colors.border,
+    borderColor:
+      result === 'won'
+        ? theme.colors.wonBorder
+        : result === 'lost'
+          ? theme.colors.lostBorder
+          : theme.colors.border,
     borderRadius: theme.radii.lg,
-    backgroundColor: pressed ? theme.colors.surfaceRaised : theme.colors.surface
+    backgroundColor:
+      result === 'won'
+        ? theme.colors.wonSoft
+        : result === 'lost'
+          ? theme.colors.lostSoft
+          : pressed
+            ? theme.colors.surfaceRaised
+            : theme.colors.surface
   }),
-  score: {
+  score: (result: GameResult) => ({
     width: theme.sizes.button,
     height: theme.sizes.button,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: theme.radii.md,
-    backgroundColor: theme.colors.surfaceRaised
-  },
+    backgroundColor:
+      result === 'won'
+        ? theme.colors.wonSoft
+        : result === 'lost'
+          ? theme.colors.lostSoft
+          : theme.colors.surfaceRaised
+  }),
   scoreText: (highlight: boolean) => ({
     color: highlight ? theme.colors.points : theme.colors.textSecondary,
     fontSize: theme.fontSizes.md,
