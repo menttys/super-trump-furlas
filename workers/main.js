@@ -6,6 +6,7 @@ const FramedStream = require('framed-stream')
 const path = require('bare-path')
 const dir = require('bare-storage')
 const { isBareKit } = require('which-runtime')
+const Autopass = require('autopass')
 
 // mobile doesn't have the executable path (argv[0])
 // and the worker entry path (argv[1]) in the workers argv‘s
@@ -29,6 +30,9 @@ const pipe = new FramedStream(Bare.IPC)
 const store = new Corestore(path.join(updaterConfig.dir, 'pear-mobile', 'corestore'))
 const swarm = new Hyperswarm()
 const pear = new PearRuntime({ ...updaterConfig, swarm, store })
+// Autopass setup
+const passStore = new Corestore(path.join(pear.storage, 'autopass'))
+const pass = new Autopass(passStore)
 
 pear.updater.on('error', console.error)
 if (updaterConfig.updates !== false) {
@@ -45,7 +49,11 @@ pear.updater.on('updating', () => pipe.write('updating'))
 pear.updater.on('updated', () => pipe.write('updated'))
 pear.on('minver-required', () => pipe.write('minver-required')) // for mobile store update notification
 
+
+
 goodbye(async () => {
+  await pass.close()
+  await passStore.close()
   await swarm.destroy()
   await pear.close()
   await store.close()
