@@ -3,7 +3,7 @@ import { StyleSheet } from 'react-native-unistyles'
 
 import { theme } from '@/styles/theme'
 
-export type GameResult = 'won' | 'lost' | 'none'
+export type GameResult = 'won' | 'lost' | 'draw' | 'none'
 
 export type GameBadge = 'yourTurn' | 'offline' | 'none'
 
@@ -66,16 +66,20 @@ const styles = StyleSheet.create((theme) => ({
         ? theme.colors.winBorder
         : result === 'lost'
           ? theme.colors.lossBorder
-          : theme.colors.border,
+          : result === 'draw'
+            ? theme.colors.drawBorder
+            : theme.colors.border,
     borderRadius: theme.radii.lg,
     backgroundColor:
       result === 'won'
         ? theme.colors.winSoft
         : result === 'lost'
           ? theme.colors.lossSoft
-          : pressed
-            ? theme.colors.surfaceRaised
-            : theme.colors.surface
+          : result === 'draw'
+            ? theme.colors.drawSoft
+            : pressed
+              ? theme.colors.surfaceRaised
+              : theme.colors.surface
   }),
   score: (result: GameResult) => ({
     width: theme.sizes.button,
@@ -88,7 +92,9 @@ const styles = StyleSheet.create((theme) => ({
         ? theme.colors.winSoft
         : result === 'lost'
           ? theme.colors.lossSoft
-          : theme.colors.surfaceRaised
+          : result === 'draw'
+            ? theme.colors.drawSoft
+            : theme.colors.surfaceRaised
   }),
   scoreText: (highlight: boolean) => ({
     color: highlight ? theme.colors.points : theme.colors.textSecondary,

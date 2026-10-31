@@ -7,7 +7,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { useWorker } from '@/hooks/useWorker'
-import { GamesRoutes, TabRoutes } from '@/navigation/routes'
+import { GamesRoutes } from '@/navigation/routes'
 import { GamesStackParamList, TabParamList } from '@/navigation/types/navigation'
 import { toPlayState } from '@/utils/play'
 
@@ -89,10 +89,6 @@ export function GameOver() {
           </View>
         ))}
       </ScrollView>
-
-      <Pressable onPress={() => navigation.navigate(TabRoutes.NEW_GAME)} style={styles.secondary}>
-        <Text style={styles.secondaryText}>New game</Text>
-      </Pressable>
     </LinearGradient>
   )
 }

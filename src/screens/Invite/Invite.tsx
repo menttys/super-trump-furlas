@@ -1,5 +1,6 @@
 import { useNavigation, useRoute } from '@react-navigation/native'
 import type { RouteProp } from '@react-navigation/native'
+import type { StackNavigationProp } from '@react-navigation/stack'
 import { LinearGradient } from 'expo-linear-gradient'
 import * as Clipboard from 'expo-clipboard'
 import { StatusBar } from 'expo-status-bar'
@@ -8,20 +9,21 @@ import { Pressable, Share, Text, View } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { useWorker } from '@/hooks/useWorker'
-import { NewGameRoutes } from '@/navigation/routes'
-import { NewGameStackParamList } from '@/navigation/types/navigation'
+import { GamesRoutes, NewGameRoutes, RootRoutes, TabRoutes } from '@/navigation/routes'
+import { NewGameStackParamList, RootStackParamList } from '@/navigation/types/navigation'
 
 const shorten = (value: string) =>
   value.length > 16 ? `${value.slice(0, 8)}…${value.slice(-7)}` : value
 
 export function Invite() {
   const { theme } = useUnistyles()
-  const { invites, error: workerError } = useWorker()
-  const navigation = useNavigation()
+  const { invites, gameIds, error: workerError } = useWorker()
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const { params } = useRoute<RouteProp<NewGameStackParamList, NewGameRoutes.INVITE>>()
   const [copied, setCopied] = useState(false)
 
   const link = invites[params.ref]
+  const gameId = gameIds[params.ref]
   const error = workerError?.action === 'createGame' ? workerError : null
 
   const copy = async () => {
@@ -29,6 +31,15 @@ export function Invite() {
     await Clipboard.setStringAsync(link)
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
+  }
+
+  const goToGame = () => {
+    if (!gameId) return
+    navigation.navigate(RootRoutes.TABS, {
+      screen: TabRoutes.HOME,
+      // initial: false keeps Home under Play, so finishing the game can return to it
+      params: { screen: GamesRoutes.PLAY, params: { gameId }, initial: false }
+    })
   }
 
   const share = () => {
@@ -74,6 +85,18 @@ export function Invite() {
           </Pressable>
         </View>
       </View>
+
+      <Pressable
+        disabled={!gameId}
+        onPress={goToGame}
+        style={({ pressed }) => [
+          styles.primary(pressed),
+          styles.footer,
+          !gameId && styles.disabled
+        ]}
+      >
+        <Text style={styles.primaryText}>Go to the game</Text>
+      </Pressable>
     </LinearGradient>
   )
 }
@@ -163,6 +186,11 @@ const styles = StyleSheet.create((theme, rt) => ({
     fontFamily: theme.fonts.body,
     fontSize: theme.fontSizes.md,
     fontWeight: theme.fontWeights.semibold
+  },
+  footer: {
+    flex: 0,
+    marginTop: 'auto',
+    marginBottom: rt.insets.bottom + theme.sizes.tabBar
   },
   disabled: {
     opacity: 0.5

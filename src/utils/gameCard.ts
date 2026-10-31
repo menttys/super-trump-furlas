@@ -19,7 +19,7 @@ function parse<T>(entry: Entry | undefined): Partial<T> | null {
 export function toGameCard(worker: WorkerGame): Game {
   const { id, writerKey, entries } = worker
   const { myScore, opponentScore, results } = toPlayState(worker)
-  const score = `${myScore}/${DECK_SIZE}`
+  const score = `${myScore}x${opponentScore}`
   const finished = results.length >= DECK_SIZE
   const result: GameResult = !finished
     ? 'none'
@@ -27,7 +27,7 @@ export function toGameCard(worker: WorkerGame): Game {
       ? 'won'
       : myScore < opponentScore
         ? 'lost'
-        : 'none'
+        : 'draw'
   const meta = parse<{ name: string; host: string; hostWriterKey: string }>(
     entries.find(({ key }) => key === GAME_KEY)
   )

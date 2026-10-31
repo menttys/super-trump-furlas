@@ -90,7 +90,8 @@ export function CreateCards() {
           )}
         </View>
         {count > 0 && <Text style={styles.hint}>Long-press a card to remove it</Text>}
-
+      </ScrollView>
+      <View style={styles.footer}>
         <Pressable
           disabled={!complete}
           onPress={start}
@@ -102,7 +103,7 @@ export function CreateCards() {
               : `Add ${remaining} more card${remaining === 1 ? '' : 's'} to start`}
           </Text>
         </Pressable>
-      </ScrollView>
+      </View>
     </LinearGradient>
   )
 }
@@ -123,6 +124,10 @@ const styles = StyleSheet.create((theme, rt) => ({
   },
   content: {
     gap: theme.spacing.xs,
+    padding: theme.spacing.md,
+    paddingBottom: theme.spacing.md
+  },
+  footer: {
     padding: theme.spacing.md,
     paddingBottom: theme.sizes.tabBar + theme.spacing.md
   },
@@ -211,7 +216,6 @@ const styles = StyleSheet.create((theme, rt) => ({
     textAlign: 'center'
   },
   button: (pressed: boolean, enabled: boolean) => ({
-    marginTop: theme.spacing.md,
     alignItems: 'center',
     justifyContent: 'center',
     height: theme.sizes.button,

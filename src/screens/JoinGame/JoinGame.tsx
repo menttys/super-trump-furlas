@@ -27,7 +27,8 @@ export function JoinGame() {
     knownIds.current = null
     navigation.navigate(RootRoutes.TABS, {
       screen: TabRoutes.HOME,
-      params: { screen: GamesRoutes.PLAY, params: { gameId: joined.id } }
+      // initial: false keeps Home under Play, so finishing the game can return to it
+      params: { screen: GamesRoutes.PLAY, params: { gameId: joined.id }, initial: false }
     })
   }, [games, navigation])
 

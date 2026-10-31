@@ -59,6 +59,7 @@ type WorkerState = {
   joining: boolean
   files: Record<string, string | null>
   invites: Record<string, string>
+  gameIds: Record<string, string>
   update: { status: UpdateStatus; message?: string }
   error: { action: string; message: string } | null
   send: (request: WorkerRequest) => void
@@ -71,6 +72,7 @@ export const useWorker = create<WorkerState>((set) => ({
   joining: false,
   files: {},
   invites: {},
+  gameIds: {},
   update: { status: 'idle' },
   error: null,
   send: (request) => {
@@ -114,7 +116,10 @@ function startWorker() {
         }))
         break
       case 'gameCreated':
-        setState(({ invites }) => ({ invites: { ...invites, [message.ref]: message.invite } }))
+        setState(({ invites, gameIds }) => ({
+          invites: { ...invites, [message.ref]: message.invite },
+          gameIds: { ...gameIds, [message.ref]: message.id }
+        }))
         break
       case 'error':
         setState({ error: { action: message.action, message: message.message } })

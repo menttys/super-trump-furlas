@@ -26,6 +26,8 @@ export const theme = {
     loss: '#FF8DB5',
     lossSoft: 'rgba(255, 122, 168, 0.10)',
     lossBorder: 'rgba(255, 122, 168, 0.40)',
+    drawSoft: 'rgba(245, 196, 81, 0.10)',
+    drawBorder: 'rgba(245, 196, 81, 0.40)',
     onResult: '#12102A',
 
     // Text

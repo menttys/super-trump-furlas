@@ -56,8 +56,8 @@ const styles = StyleSheet.create((theme, rt) => ({
     backgroundColor: theme.colors.overlayEnd,
     borderTopWidth: theme.borderWidths.sm,
     borderTopColor: theme.colors.border,
-    paddingTop: theme.spacing.xs,
-    paddingBottom: Math.max(rt.insets.bottom, theme.spacing.xs)
+    paddingTop: theme.spacing.sm,
+    paddingBottom: rt.insets.bottom
   },
   tab: {
     flex: 1,
@@ -65,8 +65,8 @@ const styles = StyleSheet.create((theme, rt) => ({
     gap: 4
   },
   icon: {
-    width: 24,
-    height: 24
+    width: 18,
+    height: 18
   },
   label: {
     fontFamily: theme.fonts.body,
