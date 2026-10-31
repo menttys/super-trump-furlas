@@ -21,6 +21,10 @@ const updaterConfig = {
   app: argv(5) // argv[5] is undefined in mobile
 }
 
+//debug information for worker startup
+console.log('[worker] started, updates:', updaterConfig.updates)
+console.log('[worker] argv:', Bare.argv)
+
 const pipe = new FramedStream(Bare.IPC)
 const store = new Corestore(path.join(updaterConfig.dir, 'pear-mobile', 'corestore'))
 const swarm = new Hyperswarm()
