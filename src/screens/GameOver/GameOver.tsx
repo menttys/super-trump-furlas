@@ -1,5 +1,6 @@
 import { useNavigation, useRoute } from '@react-navigation/native'
-import type { NavigationProp, RouteProp } from '@react-navigation/native'
+import type { RouteProp } from '@react-navigation/native'
+import type { StackNavigationProp } from '@react-navigation/stack'
 import { LinearGradient } from 'expo-linear-gradient'
 import { StatusBar } from 'expo-status-bar'
 import { useMemo } from 'react'
@@ -8,19 +9,19 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { useWorker } from '@/hooks/useWorker'
 import { GamesRoutes } from '@/navigation/routes'
-import { GamesStackParamList, TabParamList } from '@/navigation/types/navigation'
+import { GamesStackParamList } from '@/navigation/types/navigation'
 import { toPlayState } from '@/utils/play'
 
 export function GameOver() {
   const { theme } = useUnistyles()
-  const navigation = useNavigation<NavigationProp<GamesStackParamList & TabParamList>>()
+  const navigation = useNavigation<StackNavigationProp<GamesStackParamList>>()
   const { params } = useRoute<RouteProp<GamesStackParamList, GamesRoutes.GAME_OVER>>()
   const { games } = useWorker()
 
   const game = games.find(({ id }) => id === params.gameId)
   const play = useMemo(() => (game ? toPlayState(game) : null), [game])
 
-  const back = () => navigation.navigate(GamesRoutes.HOME)
+  const back = () => navigation.popTo(GamesRoutes.HOME)
 
   if (!play) {
     return (

@@ -42,6 +42,18 @@ facts.
 - Vault records: `game` holds `{ name, host, hostWriterKey }` and `player:<writerKey>`
   holds `{ name }` for a guest. Comparing `hostWriterKey` with the local `writerKey` gives
   the device's role; see `src/utils/gameCard.ts`. The host's cards live in `hand:<writerKey>` (`{ cards: [{ id, name, points }] }`) and each round's choice in `pick:<round>:<writerKey>` (`{ cardId }`); `src/utils/play.ts` derives round, score and locked state from them. A pick can be removed until both players have picked.
+- **Roles and the confirm code.** A viewer joins through a `readOnly` invite: Autopass lists
+  them in its writers list but never makes them a base writer, so `pass.writable` is false and
+  they cannot add the `player:` record (their name comes from the writers list, set from the
+  `name` passed to `Autopass.pair`). The `code` for each player is `deriveCode(pass.key, writerKey)`
+  from `workers/verifyCode.js` (sorted keys, BLAKE2b, 30 bits, base32), where the joiner's key comes
+  from that writers list, which the host writes from the authenticated pairing handshake; the key
+  inside `player:<key>` is self-asserted and unused. The host's writer key equals `pass.key`.
+  Autopass records carry no author, so `apply` attribution is not available through its API.
+  `confirmPlayer`, the compromised flag and left vault directories live in
+  `<storage>/local-state.json`, never in the vault. `rejectPlayer` calls `pass.removeWriter` only
+  for a writable player on the host; Autobase would throw on removing a viewer, so every other case
+  sets `compromised`. A removed writer still holds the vault encryption key and can read it.
 - Worker requests run one at a time in arrival order so a read sees earlier writes;
   `join` runs outside that queue because it can take up to its 2 minute timeout.
 - `bare-pack` runs with `--linked` and four `--host` targets, so native addons resolve

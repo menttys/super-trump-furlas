@@ -8,6 +8,8 @@ const dir = require('bare-storage')
 const { isBareKit } = require('which-runtime')
 const Autopass = require('autopass')
 const b4a = require('b4a')
+const fs = require('bare-fs')
+const { deriveCode } = require('./verifyCode')
 
 // mobile doesn't have the executable path (argv[0])
 // and the worker entry path (argv[1]) in the workers argv‘s
@@ -46,10 +48,30 @@ const GAME_KEY = 'game'
 const PLAYER_PREFIX = 'player:'
 const HAND_PREFIX = 'hand:'
 const vaultDirs = store.get({ name: 'game-vaults' })
-const games = new Map() // game id (the vault key in hex) -> { pass, store }
+const games = new Map() // game id (the vault key in hex) -> { pass, store, dirname }
 let activePairer = null
 
 const hex = (buffer) => b4a.toString(buffer, 'hex')
+
+// Device-local flags that must never replicate into the vault: which players this device
+// confirmed, which games it considers compromised and which vault directories it left
+const localStatePath = () => path.join(pear.storage, 'local-state.json')
+
+function readLocalState() {
+  try {
+    const state = JSON.parse(b4a.toString(fs.readFileSync(localStatePath())))
+    return { confirmed: {}, compromised: {}, left: [], ...state }
+  } catch {
+    return { confirmed: {}, compromised: {}, left: [] }
+  }
+}
+
+function updateLocalState(change) {
+  const state = readLocalState()
+  change(state)
+  fs.mkdirSync(pear.storage, { recursive: true })
+  fs.writeFileSync(localStatePath(), JSON.stringify(state))
+}
 
 let pushChain = Promise.resolve()
 let pushPending = false
@@ -63,6 +85,7 @@ function pushGames() {
     pushPending = false
     try {
       const list = []
+      const local = readLocalState()
       for (const [id, { pass }] of games) {
         const records = await pass.list().toArray()
         const entries = records.map(({ key, value, file }) => ({
@@ -70,7 +93,27 @@ function pushGames() {
           value,
           hasFile: !!file
         }))
-        list.push({ id, writerKey: hex(pass.writerKey), writable: pass.writable, entries })
+        // The writers list is written by the host from the authenticated pairing handshake. The
+        // key inside a `player:<key>` record is self-asserted, so it is never used for the code
+        const writers = await pass.listWriters().toArray()
+        const players = writers
+          .filter(({ key }) => !b4a.equals(key, pass.key))
+          .map(({ key, name, readOnly }) => ({
+            writerKey: hex(key),
+            name: name || 'Friend',
+            role: readOnly ? 'viewer' : 'player',
+            code: deriveCode(pass.key, key),
+            confirmed: !!local.confirmed[id]?.[hex(key)]
+          }))
+        list.push({
+          id,
+          writerKey: hex(pass.writerKey),
+          hostKey: hex(pass.key),
+          writable: pass.writable,
+          compromised: !!local.compromised[id],
+          players,
+          entries
+        })
       }
       send({ type: 'games', games: list })
     } catch (err) {
@@ -85,9 +128,9 @@ function requireGame(id) {
   return game.pass
 }
 
-function addGame(pass, passStore) {
+function addGame(pass, passStore, dirname) {
   const id = hex(pass.key)
-  games.set(id, { pass, store: passStore })
+  games.set(id, { pass, store: passStore, dirname })
   pass.on('update', pushGames)
   pushGames()
   return id
@@ -105,6 +148,36 @@ async function closeVault(pass, passStore) {
   await passStore.close().catch(() => {})
 }
 
+// "They don't": only the host can act on a writable player. Autopass can remove that writer,
+// but a viewer was never added to the base and removing one would fail inside apply, so a
+// viewer, or a host the guest distrusts, can only be answered by leaving the game
+async function rejectPlayer(gameId, writerKey) {
+  const pass = requireGame(gameId)
+  const isHost = b4a.equals(pass.key, pass.writerKey)
+  const writer = isHost ? await pass.getWriter(b4a.from(writerKey, 'hex')) : null
+  if (writer && !writer.readOnly) {
+    await pass.removeWriter(writer.key)
+    return
+  }
+  updateLocalState((state) => {
+    state.compromised[gameId] = true
+  })
+  pushGames()
+}
+
+async function leaveGame(gameId) {
+  const game = games.get(gameId)
+  if (!game) throw new Error('Unknown game')
+  removeGame(gameId)
+  await closeVault(game.pass, game.store)
+  updateLocalState((state) => {
+    state.left.push(game.dirname)
+    delete state.confirmed[gameId]
+    delete state.compromised[gameId]
+  })
+  fs.rmSync(path.join(pear.storage, game.dirname), { recursive: true, force: true })
+}
+
 async function openVault(dirname) {
   const openedStore = new Corestore(path.join(pear.storage, dirname))
   const opened = new Autopass(openedStore)
@@ -114,7 +187,7 @@ async function openVault(dirname) {
     await closeVault(opened, openedStore)
     throw err
   }
-  return addGame(opened, openedStore)
+  return addGame(opened, openedStore, dirname)
 }
 
 // One broken vault must not take the other games down with it
@@ -124,7 +197,9 @@ async function boot() {
   for (let i = 0; i < vaultDirs.length; i++) {
     dirnames.add(b4a.toString(await vaultDirs.get(i)))
   }
+  const { left } = readLocalState()
   for (const dirname of dirnames) {
+    if (left.includes(dirname)) continue
     await openVault(dirname).catch((err) => sendError('openGame', err))
   }
   pushGames()
@@ -133,20 +208,29 @@ async function boot() {
 const vaultReady = boot()
 vaultReady.catch((err) => sendError('boot', err))
 
-async function createGame({ ref, name, playerName, cards }) {
+// A viewer's invite is read-only: Autopass adds the joiner to the writers list without
+// making them a writer of the base. Asking for the other role replaces the open invite
+const createInvite = (pass, role) => pass.createInvite({ readOnly: role === 'viewer' })
+
+async function createGame({ ref, name, playerName, cards, role }) {
   const dirname = `game-${Date.now()}`
   const id = await openVault(dirname)
   const { pass, store: passStore } = games.get(id)
   try {
     await pass.add(
       GAME_KEY,
-      JSON.stringify({ name, host: playerName, hostWriterKey: hex(pass.writerKey) })
+      JSON.stringify({
+        name,
+        host: playerName,
+        hostWriterKey: hex(pass.writerKey),
+        createdAt: Date.now()
+      })
     )
     if (cards?.length) {
       await pass.add(`${HAND_PREFIX}${hex(pass.writerKey)}`, JSON.stringify({ cards }))
     }
     await vaultDirs.append(b4a.from(dirname))
-    send({ type: 'gameCreated', ref, id, invite: await pass.createInvite({ readOnly: false }) })
+    send({ type: 'gameCreated', ref, id, invite: await createInvite(pass, role) })
   } catch (err) {
     removeGame(id)
     await closeVault(pass, passStore)
@@ -159,7 +243,7 @@ async function join(invite, playerName) {
 
   const dirname = `game-${Date.now()}`
   const pairedStore = new Corestore(path.join(pear.storage, dirname))
-  const pairer = Autopass.pair(pairedStore, invite)
+  const pairer = Autopass.pair(pairedStore, invite, { name: playerName || 'Friend' })
   activePairer = pairer
   send({ type: 'joining', active: true })
 
@@ -190,9 +274,11 @@ async function join(invite, playerName) {
     send({ type: 'joining', active: false })
   }
 
-  addGame(paired, pairedStore)
+  addGame(paired, pairedStore, dirname)
 
-  // The game is already live, so a failure here must not read as a failed join
+  // The game is already live, so a failure here must not read as a failed join. A viewer
+  // cannot write, its name reaches the others through the writers list instead
+  if (!paired.writable) return
   try {
     await paired.add(
       `${PLAYER_PREFIX}${hex(paired.writerKey)}`,
@@ -234,6 +320,27 @@ async function handle(message) {
   switch (message.type) {
     case 'createGame':
       await createGame(message)
+      break
+    case 'createInvite': {
+      const invite = await createInvite(requireGame(message.gameId), message.role)
+      send({ type: 'invite', ref: message.ref, gameId: message.gameId, invite })
+      break
+    }
+    case 'confirmPlayer':
+      requireGame(message.gameId)
+      updateLocalState((state) => {
+        state.confirmed[message.gameId] = {
+          ...state.confirmed[message.gameId],
+          [message.writerKey]: true
+        }
+      })
+      pushGames()
+      break
+    case 'rejectPlayer':
+      await rejectPlayer(message.gameId, message.writerKey)
+      break
+    case 'leaveGame':
+      await leaveGame(message.gameId)
       break
     case 'add': {
       const file = message.file ? b4a.from(message.file, 'base64') : undefined

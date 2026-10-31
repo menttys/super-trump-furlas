@@ -15,13 +15,42 @@ export type HandCard = { id: string; name: string; points: number }
 
 export type Entry = { key: string; value: string; hasFile: boolean }
 
-export type WorkerGame = { id: string; writerKey: string; writable: boolean; entries: Entry[] }
+export type InviteRole = 'player' | 'viewer'
+
+export type WorkerPlayer = {
+  writerKey: string
+  name: string
+  role: InviteRole
+  code: string
+  confirmed: boolean
+}
+
+export type WorkerGame = {
+  id: string
+  writerKey: string
+  hostKey: string
+  writable: boolean
+  compromised: boolean
+  players: WorkerPlayer[]
+  entries: Entry[]
+}
 
 export type UpdateStatus =
   'idle' | 'updating' | 'updated' | 'applying' | 'applied' | 'incompatible' | 'failed'
 
 export type WorkerRequest =
-  | { type: 'createGame'; ref: string; name: string; playerName: string; cards?: HandCard[] }
+  | {
+      type: 'createGame'
+      ref: string
+      name: string
+      playerName: string
+      cards?: HandCard[]
+      role?: InviteRole
+    }
+  | { type: 'createInvite'; ref: string; gameId: string; role: InviteRole }
+  | { type: 'confirmPlayer'; gameId: string; writerKey: string }
+  | { type: 'rejectPlayer'; gameId: string; writerKey: string }
+  | { type: 'leaveGame'; gameId: string }
   | { type: 'join'; invite: string; playerName: string }
   | { type: 'add'; gameId: string; key: string; value: string; file?: string }
   | { type: 'remove'; gameId: string; key: string }
@@ -120,6 +149,9 @@ function startWorker() {
           invites: { ...invites, [message.ref]: message.invite },
           gameIds: { ...gameIds, [message.ref]: message.id }
         }))
+        break
+      case 'invite':
+        setState(({ invites }) => ({ invites: { ...invites, [message.ref]: message.invite } }))
         break
       case 'error':
         setState({ error: { action: message.action, message: message.message } })

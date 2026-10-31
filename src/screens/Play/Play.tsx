@@ -15,6 +15,8 @@ import {
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { CardPhoto } from '@/components/CardPhoto'
+import { CompromisedCard } from '@/components/CompromisedCard'
+import { ConfirmCodeCard } from '@/components/ConfirmCodeCard'
 import { useWorker } from '@/hooks/useWorker'
 import { GamesRoutes } from '@/navigation/routes'
 import { GamesStackParamList } from '@/navigation/types/navigation'
@@ -66,7 +68,7 @@ export function Play() {
   } | null>(null)
 
   const pick = (card: { id: string; name: string; points: number }) => {
-    if (card.id === selectedId) return
+    if (!game?.writable || card.id === selectedId) return
     setSelectedId(card.id)
     const slot = cardRefs.current.get(card.id)
     const target = previewRef.current
@@ -115,8 +117,19 @@ export function Play() {
   const waitingForOpponent = !play.opponentPicked
   const opponentName = play.opponent ?? 'Your opponent'
 
+  // A guest checks the code against the host, the same one the host sees for them
+  const hostCheck =
+    game.hostKey !== game.writerKey
+      ? game.players.find(({ writerKey, confirmed }) => writerKey === game.writerKey && !confirmed)
+      : undefined
+
+  const leave = () => {
+    send({ type: 'leaveGame', gameId: game.id })
+    navigation.goBack()
+  }
+
   const ready = () => {
-    if (!selected) return
+    if (!selected || !game.writable) return
     send({
       type: 'add',
       gameId: game.id,
@@ -231,7 +244,26 @@ export function Play() {
             <Text style={styles.error}>{error.message}</Text>
           ) : null}
 
-          {confirmed && waitingForOpponent ? (
+          {game.compromised ? (
+            <CompromisedCard onLeave={leave} />
+          ) : hostCheck ? (
+            <ConfirmCodeCard
+              code={hostCheck.code}
+              name={opponentName}
+              onMatch={() =>
+                send({ type: 'confirmPlayer', gameId: game.id, writerKey: hostCheck.writerKey })
+              }
+              onMismatch={() =>
+                send({ type: 'rejectPlayer', gameId: game.id, writerKey: hostCheck.writerKey })
+              }
+              subtitle='Name chosen by them, not verified'
+              title={`Playing with ${opponentName}`}
+            />
+          ) : null}
+
+          {!game.writable ? (
+            <Text style={styles.muted}>Viewer · you can only watch this game</Text>
+          ) : confirmed && waitingForOpponent ? (
             <Pressable onPress={unselect} style={styles.secondary}>
               <Text style={styles.secondaryText}>Waiting for {opponentName} · Change pick</Text>
             </Pressable>

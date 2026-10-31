@@ -80,10 +80,16 @@ tarballs or replacing the specs.
   updates; release sends `'true'`. The value is a **string**, and any string other than
   `'false'` enables updates
 - Pipe frames are JSON objects with a `type`, framed by `FramedStream` on both ends.
-  App → worker: `createGame` (optional `cards` become the host's `hand:` record), `join`, `add`, `remove`, `getFile` (the last three take a
-  `gameId`), `applyUpdate`. Worker → app: `games` (each with `id`, `writerKey`, `writable`
-  and `entries`, which have `hasFile` but no file bytes), `joining` (`active`), `file`
-  (`gameId`, `key`, `data` in base64), `gameCreated` (`ref`, `id`, `invite`), `error`, and
+  App → worker: `createGame` (optional `cards` become the host's `hand:` record, optional
+  `role` `'player'` | `'viewer'` makes the invite read-only for a viewer), `createInvite`
+  (`ref`, `gameId`, `role`: replaces the open invite with one for that role), `join`, `add`,
+  `remove`, `getFile` (the last three take a `gameId`), `confirmPlayer` and `rejectPlayer`
+  (`gameId`, `writerKey`), `leaveGame` (`gameId`: closes and deletes the vault), `applyUpdate`.
+  Worker → app: `games` (each with `id`, `writerKey`, `hostKey`, `writable`, `compromised`,
+  `players` — `{ writerKey, name, role, code, confirmed }` per joiner — and `entries`, which have
+  `hasFile` but no file bytes), `joining` (`active`), `file`
+  (`gameId`, `key`, `data` in base64), `gameCreated` (`ref`, `id`, `invite`), `invite` (`ref`,
+  `gameId`, `invite`, the reply to `createInvite`; matched by `ref`), `error`, and
   `update` with `status` `updating`, `updated`, `incompatible`, `applied` or `failed`
   (+ `message`). Each game is its own vault; a request for an unknown `gameId` gets an `error`. An
   unknown type gets an `error` reply and is ignored by the app

@@ -8,7 +8,11 @@ import { useState } from 'react'
 import { Pressable, Share, Text, View } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
+import { CompromisedCard } from '@/components/CompromisedCard'
+import { ConfirmCodeCard } from '@/components/ConfirmCodeCard'
+import { RolePicker } from '@/components/RolePicker'
 import { useWorker } from '@/hooks/useWorker'
+import type { InviteRole } from '@/hooks/useWorker'
 import { GamesRoutes, NewGameRoutes, RootRoutes, TabRoutes } from '@/navigation/routes'
 import { NewGameStackParamList, RootStackParamList } from '@/navigation/types/navigation'
 
@@ -17,14 +21,34 @@ const shorten = (value: string) =>
 
 export function Invite() {
   const { theme } = useUnistyles()
-  const { invites, gameIds, error: workerError } = useWorker()
+  const { invites, gameIds, games, send, error: workerError } = useWorker()
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const { params } = useRoute<RouteProp<NewGameStackParamList, NewGameRoutes.INVITE>>()
   const [copied, setCopied] = useState(false)
+  const [role, setRole] = useState<InviteRole>('player')
 
   const link = invites[params.ref]
   const gameId = gameIds[params.ref]
   const error = workerError?.action === 'createGame' ? workerError : null
+
+  const game = games.find(({ id }) => id === gameId)
+  const pending = game?.players.find(({ confirmed }) => !confirmed)
+  const confirmedPlayer = game?.players.find(({ confirmed }) => confirmed)
+
+  // The game exists once it has an id, so a new role needs a new invite from the worker
+  const changeRole = (next: InviteRole) => {
+    setRole(next)
+    if (gameId) send({ type: 'createInvite', ref: params.ref, gameId, role: next })
+  }
+
+  const leave = () => {
+    if (!gameId) return
+    send({ type: 'leaveGame', gameId })
+    navigation.navigate(RootRoutes.TABS, {
+      screen: TabRoutes.HOME,
+      params: { screen: GamesRoutes.HOME }
+    })
+  }
 
   const copy = async () => {
     if (!link) return
@@ -57,10 +81,12 @@ export function Invite() {
       <Pressable onPress={() => navigation.goBack()} style={styles.back}>
         <Text style={styles.backText}>‹ Back</Text>
       </Pressable>
-      <Text style={styles.title}>Invite a player</Text>
+      <Text style={styles.title}>Invite your opponent</Text>
       <Text style={styles.subtitle}>
         {params.playerName}, send this link to a friend to join “{params.gameName}”.
       </Text>
+      <Text style={styles.sectionLabel}>They join as</Text>
+      <RolePicker onChange={changeRole} value={role} />
 
       <View style={styles.card}>
         <Text style={styles.cardLabel}>Invite link</Text>
@@ -85,6 +111,23 @@ export function Invite() {
           </Pressable>
         </View>
       </View>
+
+      {game?.compromised ? (
+        <CompromisedCard onLeave={leave} />
+      ) : pending ? (
+        <ConfirmCodeCard
+          code={pending.code}
+          name={pending.name}
+          onMatch={() =>
+            gameId && send({ type: 'confirmPlayer', gameId, writerKey: pending.writerKey })
+          }
+          onMismatch={() =>
+            gameId && send({ type: 'rejectPlayer', gameId, writerKey: pending.writerKey })
+          }
+        />
+      ) : confirmedPlayer ? (
+        <Text style={styles.confirmed}>✓ {confirmedPlayer.name} confirmed</Text>
+      ) : null}
 
       <Pressable
         disabled={!gameId}
@@ -130,7 +173,21 @@ const styles = StyleSheet.create((theme, rt) => ({
     fontFamily: theme.fonts.body,
     fontSize: theme.fontSizes.md
   },
+  sectionLabel: {
+    marginBottom: theme.spacing.xs,
+    color: theme.colors.text,
+    fontFamily: theme.fonts.body,
+    fontSize: theme.fontSizes.md,
+    fontWeight: theme.fontWeights.semibold
+  },
+  confirmed: {
+    marginTop: theme.spacing.xs,
+    color: theme.colors.win,
+    fontFamily: theme.fonts.body,
+    fontSize: theme.fontSizes.md
+  },
   card: {
+    marginVertical: theme.spacing.sm,
     gap: theme.spacing.xs,
     padding: theme.spacing.md,
     borderWidth: theme.borderWidths.sm,
