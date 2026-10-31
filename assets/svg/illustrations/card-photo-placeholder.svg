@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="280" viewBox="0 0 300 280">
+  <defs><pattern id="s" width="24" height="24" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="24" height="24" fill="#2A2650"/><rect width="12" height="24" fill="#312C5C"/></pattern></defs>
+  <rect width="300" height="280" fill="url(#s)"/>
+  <g transform="translate(114.0 104.0) scale(3.0)" fill="none" stroke="#7E78AE" stroke-width="1.4" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></g>
+</svg>
