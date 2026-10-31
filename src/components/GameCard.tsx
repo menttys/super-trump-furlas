@@ -5,7 +5,7 @@ import { theme } from '@/styles/theme'
 
 export type GameResult = 'won' | 'lost' | 'draw' | 'none'
 
-export type GameBadge = 'yourTurn' | 'offline' | 'none'
+export type GameBadge = 'yourTurn' | 'offline' | 'viewer' | 'none'
 
 export type Game = {
   id: string
@@ -19,39 +19,57 @@ export type Game = {
 
 // Fixed so lists can skip measuring rows: the score box plus the card's padding and border
 export const GAME_CARD_HEIGHT =
-  theme.sizes.button + theme.spacing.sm * 2 + theme.borderWidths.sm * 2
+  theme.sizes.button + theme.spacing.xs * 2 + theme.borderWidths.xs * 2
 
 const BADGE_LABELS: Record<Exclude<GameBadge, 'none'>, string> = {
   yourTurn: 'Your turn',
-  offline: 'Offline'
+  offline: 'Offline',
+  viewer: 'Viewer'
+}
+
+const RESULT_ICONS: Record<GameResult, string> = { won: '✓', lost: '✕', draw: '=', none: '•' }
+
+const RESULT_LABELS: Record<GameResult, string> = {
+  won: 'WON',
+  lost: 'LOST',
+  draw: 'DRAW',
+  none: ''
 }
 
 export function GameCard({ game, onPress }: { game: Game; onPress?: () => void }) {
+  const result = game.result ?? 'none'
+  const label =
+    result === 'none' && game.badge !== 'none' ? BADGE_LABELS[game.badge] : RESULT_LABELS[result]
   return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => styles.card(pressed, game.result ?? 'none')}
-    >
-      <View style={styles.score(game.result ?? 'none')}>
-        <Text style={styles.scoreText(game.badge === 'yourTurn')}>{game.score}</Text>
+    <Pressable onPress={onPress} style={({ pressed }) => styles.card(pressed, result)}>
+      <View style={styles.icon(result)}>
+        <Text style={styles.iconText(result)}>{RESULT_ICONS[result]}</Text>
       </View>
       <View style={styles.info}>
         <Text numberOfLines={1} style={styles.name}>
           {game.name}
         </Text>
-        <Text numberOfLines={2} style={styles.detail}>
+        <Text numberOfLines={1} style={styles.detail}>
           {game.opponent ? `vs ${game.opponent} · ` : ''}
           {game.detail}
         </Text>
       </View>
-      {game.badge !== 'none' && (
-        <View style={styles.badge(game.badge)}>
-          <Text style={styles.badgeText(game.badge)}>{BADGE_LABELS[game.badge]}</Text>
-        </View>
-      )}
+      <View style={styles.result}>
+        <Text style={styles.score(result)}>{game.score}</Text>
+        {label !== '' && <Text style={styles.scoreLabel(result)}>{label.toUpperCase()}</Text>}
+      </View>
     </Pressable>
   )
 }
+
+const resultColor = (result: GameResult) =>
+  result === 'won'
+    ? theme.colors.win
+    : result === 'lost'
+      ? theme.colors.loss
+      : result === 'draw'
+        ? theme.colors.points
+        : theme.colors.surfaceRaised
 
 const styles = StyleSheet.create((theme) => ({
   card: (pressed: boolean, result: GameResult) => ({
@@ -81,24 +99,17 @@ const styles = StyleSheet.create((theme) => ({
               ? theme.colors.surfaceRaised
               : theme.colors.surface
   }),
-  score: (result: GameResult) => ({
-    width: theme.sizes.button,
-    height: theme.sizes.button,
+  icon: (result: GameResult) => ({
+    width: 36,
+    height: 36,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: theme.radii.md,
-    backgroundColor:
-      result === 'won'
-        ? theme.colors.winSoft
-        : result === 'lost'
-          ? theme.colors.lossSoft
-          : result === 'draw'
-            ? theme.colors.drawSoft
-            : theme.colors.surfaceRaised
+    borderRadius: theme.radii.pill,
+    backgroundColor: resultColor(result)
   }),
-  scoreText: (highlight: boolean) => ({
-    color: highlight ? theme.colors.points : theme.colors.textSecondary,
-    fontSize: theme.fontSizes.md,
+  iconText: (result: GameResult) => ({
+    color: result === 'none' ? theme.colors.textMuted : theme.colors.onPrimary,
+    fontSize: 16,
     fontWeight: theme.fontWeights.bold
   }),
   info: {
@@ -114,17 +125,20 @@ const styles = StyleSheet.create((theme) => ({
     color: theme.colors.textMuted,
     fontSize: theme.fontSizes.sm
   },
-  badge: (kind: GameBadge) => ({
-    paddingHorizontal: theme.spacing.xs,
-    paddingVertical: 4,
-    borderRadius: theme.radii.pill,
-    borderWidth: kind === 'offline' ? theme.borderWidths.sm : 0,
-    borderColor: theme.colors.borderStrong,
-    backgroundColor: kind === 'yourTurn' ? theme.colors.points : 'transparent'
+  result: {
+    alignItems: 'flex-end',
+    gap: 2
+  },
+  score: (result: GameResult) => ({
+    color: result === 'none' ? theme.colors.textSecondary : resultColor(result),
+    fontFamily: theme.fonts.display,
+    fontSize: 20,
+    fontWeight: theme.fontWeights.bold
   }),
-  badgeText: (kind: GameBadge) => ({
-    color: kind === 'yourTurn' ? theme.colors.onPoints : theme.colors.textMuted,
-    fontSize: theme.fontSizes.xs,
-    fontWeight: theme.fontWeights.semibold
+  scoreLabel: (result: GameResult) => ({
+    color: result === 'none' ? theme.colors.textMuted : resultColor(result),
+    fontSize: 10,
+    fontWeight: theme.fontWeights.bold,
+    letterSpacing: 1
   })
 }))
