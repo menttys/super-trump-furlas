@@ -45,8 +45,9 @@ export function toGameCard(worker: WorkerGame): Game {
     }
   }
 
+  
   const name = meta.name ?? 'Untitled game'
-  const when = meta.createdAt ? formatPlayed(meta.createdAt) : 'Game started'
+  const when = meta.createdAt ? formatPlayed(meta.createdAt) : 'In a far far away time'
   const badge: Game['badge'] = worker.writable ? 'none' : 'viewer'
   if (meta.hostWriterKey !== writerKey) {
     return { id, name, opponent: meta.host, detail: when, score, badge, result }

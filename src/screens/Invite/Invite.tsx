@@ -5,7 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient'
 import * as Clipboard from 'expo-clipboard'
 import { StatusBar } from 'expo-status-bar'
 import { useState } from 'react'
-import { Pressable, Share, Text, View } from 'react-native'
+import { Pressable, ScrollView, Share, Text, View } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { CompromisedCard } from '@/components/CompromisedCard'
@@ -78,75 +78,84 @@ export function Invite() {
       style={styles.container}
     >
       <StatusBar style='light' />
-      <Pressable onPress={() => navigation.goBack()} style={styles.back}>
-        <Text style={styles.backText}>‹ Back</Text>
-      </Pressable>
-      <Text style={styles.title}>Invite your opponent</Text>
-      <Text style={styles.subtitle}>
-        {params.playerName}, send this link to a friend to join “{params.gameName}”.
-      </Text>
-      <Text style={styles.sectionLabel}>They join as</Text>
-      <RolePicker onChange={changeRole} value={role} />
-
-      <View style={styles.card}>
-        <Text style={styles.cardLabel}>Invite link</Text>
-        <Text selectable style={styles.link}>
-          {link ? shorten(link) : error ? 'Could not create invite' : 'Creating invite…'}
-        </Text>
-        {error && <Text style={styles.error}>{error.message}</Text>}
-        <View style={styles.row}>
-          <Pressable
-            disabled={!link}
-            onPress={share}
-            style={({ pressed }) => [styles.primary(pressed), !link && styles.disabled]}
-          >
-            <Text style={styles.primaryText}>Share invite</Text>
-          </Pressable>
-          <Pressable
-            disabled={!link}
-            onPress={copy}
-            style={[styles.secondary, !link && styles.disabled]}
-          >
-            <Text style={styles.secondaryText}>{copied ? 'Copied' : 'Copy'}</Text>
-          </Pressable>
-        </View>
-      </View>
-
-      {game?.compromised ? (
-        <CompromisedCard onLeave={leave} />
-      ) : pending ? (
-        <ConfirmCodeCard
-          code={pending.code}
-          name={pending.name}
-          onMatch={() =>
-            gameId && send({ type: 'confirmPlayer', gameId, writerKey: pending.writerKey })
-          }
-          onMismatch={() =>
-            gameId && send({ type: 'rejectPlayer', gameId, writerKey: pending.writerKey })
-          }
-        />
-      ) : confirmedPlayer ? (
-        <Text style={styles.confirmed}>✓ {confirmedPlayer.name} confirmed</Text>
-      ) : null}
-
-      <Pressable
-        disabled={!gameId}
-        onPress={goToGame}
-        style={({ pressed }) => [
-          styles.primary(pressed),
-          styles.footer,
-          !gameId && styles.disabled
-        ]}
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps='handled'
+        showsVerticalScrollIndicator={false}
       >
-        <Text style={styles.primaryText}>Go to the game</Text>
-      </Pressable>
+        <Pressable onPress={() => navigation.goBack()} style={styles.back}>
+          <Text style={styles.backText}>‹ Back</Text>
+        </Pressable>
+        <Text style={styles.title}>Invite your opponent</Text>
+        <Text style={styles.subtitle}>
+          {params.playerName}, send this link to a friend to join “{params.gameName}”.
+        </Text>
+        <Text style={styles.sectionLabel}>They join as</Text>
+        <RolePicker onChange={changeRole} value={role} />
+
+        <View style={styles.card}>
+          <Text style={styles.cardLabel}>Invite link</Text>
+          <Text selectable style={styles.link}>
+            {link ? shorten(link) : error ? 'Could not create invite' : 'Creating invite…'}
+          </Text>
+          {error && <Text style={styles.error}>{error.message}</Text>}
+          <View style={styles.row}>
+            <Pressable
+              disabled={!link}
+              onPress={share}
+              style={({ pressed }) => [styles.primary(pressed), !link && styles.disabled]}
+            >
+              <Text style={styles.primaryText}>Share invite</Text>
+            </Pressable>
+            <Pressable
+              disabled={!link}
+              onPress={copy}
+              style={[styles.secondary, !link && styles.disabled]}
+            >
+              <Text style={styles.secondaryText}>{copied ? 'Copied' : 'Copy'}</Text>
+            </Pressable>
+          </View>
+        </View>
+
+        {game?.compromised ? (
+          <CompromisedCard onLeave={leave} />
+        ) : pending ? (
+          <ConfirmCodeCard
+            code={pending.code}
+            name={pending.name}
+            onMatch={() =>
+              gameId && send({ type: 'confirmPlayer', gameId, writerKey: pending.writerKey })
+            }
+            onMismatch={() =>
+              gameId && send({ type: 'rejectPlayer', gameId, writerKey: pending.writerKey })
+            }
+          />
+        ) : confirmedPlayer ? (
+          <Text style={styles.confirmed}>✓ {confirmedPlayer.name} confirmed</Text>
+        ) : null}
+
+        <Pressable
+          disabled={!gameId}
+          onPress={goToGame}
+          style={({ pressed }) => [
+            styles.primary(pressed),
+            styles.footer,
+            !gameId && styles.disabled
+          ]}
+        >
+          <Text style={styles.primaryText}>Go to the game</Text>
+        </Pressable>
+      </ScrollView>
     </LinearGradient>
   )
 }
 
 const styles = StyleSheet.create((theme, rt) => ({
   container: {
-    flex: 1,
+    flex: 1
+  },
+  content: {
+    flexGrow: 1,
     padding: theme.spacing.md,
     paddingTop: rt.insets.top + theme.spacing.md
   },
@@ -244,9 +253,12 @@ const styles = StyleSheet.create((theme, rt) => ({
     fontSize: theme.fontSizes.md,
     fontWeight: theme.fontWeights.semibold
   },
+  spacer: {
+    flexGrow: 1,
+    minHeight: theme.spacing.md
+  },
   footer: {
     flex: 0,
-    marginTop: 'auto',
     marginBottom: rt.insets.bottom + theme.sizes.tabBar
   },
   disabled: {
