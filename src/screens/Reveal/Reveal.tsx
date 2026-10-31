@@ -1,0 +1,393 @@
+import { useNavigation, useRoute } from '@react-navigation/native'
+import type { RouteProp } from '@react-navigation/native'
+import type { StackNavigationProp } from '@react-navigation/stack'
+import { LinearGradient } from 'expo-linear-gradient'
+import { StatusBar } from 'expo-status-bar'
+import { useEffect, useMemo, useRef } from 'react'
+import { Animated, Easing, Pressable, Text, View } from 'react-native'
+import { StyleSheet, useUnistyles } from 'react-native-unistyles'
+
+import { CardPhoto } from '@/components/CardPhoto'
+import type { HandCard } from '@/hooks/useWorker'
+import { useWorker } from '@/hooks/useWorker'
+import { GamesRoutes } from '@/navigation/routes'
+import { GamesStackParamList } from '@/navigation/types/navigation'
+import { toPlayState } from '@/utils/play'
+
+const FLIP_MS = 700
+
+type Side = 'me' | 'them'
+
+export function Reveal() {
+  const { theme } = useUnistyles()
+  const navigation = useNavigation<StackNavigationProp<GamesStackParamList>>()
+  const { params } = useRoute<RouteProp<GamesStackParamList, GamesRoutes.REVEAL>>()
+  const { games } = useWorker()
+
+  const game = games.find(({ id }) => id === params.gameId)
+  const play = useMemo(() => (game ? toPlayState(game) : null), [game])
+  const result = play?.results[params.round - 1]
+
+  const flip = useRef(new Animated.Value(0)).current
+  const verdict = useRef(new Animated.Value(0)).current
+  useEffect(() => {
+    Animated.sequence([
+      Animated.delay(350),
+      Animated.timing(flip, {
+        toValue: 1,
+        duration: FLIP_MS,
+        easing: Easing.inOut(Easing.cubic),
+        useNativeDriver: true
+      }),
+      Animated.timing(verdict, { toValue: 1, duration: 350, useNativeDriver: true })
+    ]).start()
+  }, [flip, verdict])
+
+  if (!game || !play || !result) {
+    return (
+      <LinearGradient
+        colors={[theme.colors.gradientStart, theme.colors.gradientEnd]}
+        style={styles.container}
+      >
+        <Text style={styles.muted}>Round not found</Text>
+      </LinearGradient>
+    )
+  }
+
+  const total = play.hand.length
+  const last = params.round >= total
+  const opponentName = play.opponent ?? 'Opponent'
+  const myPoints = result.mine?.points ?? 0
+  const theirPoints = result.theirs?.points ?? 0
+
+  const kicker =
+    result.outcome === 'win'
+      ? 'YOU TAKE THE ROUND'
+      : result.outcome === 'loss'
+        ? `${opponentName.toUpperCase()} TAKES THE ROUND`
+        : 'THE ROUND IS A DRAW'
+  const headline =
+    result.outcome === 'win'
+      ? `${myPoints} beats ${theirPoints}`
+      : result.outcome === 'loss'
+        ? `${theirPoints} beats ${myPoints}`
+        : `${myPoints} ties ${theirPoints}`
+
+  // The score shown is as of this round, even if later rounds have been played
+  const upTo = play.results.slice(0, params.round)
+  const myScore = upTo.filter(({ outcome }) => outcome === 'win').length
+  const theirScore = upTo.filter(({ outcome }) => outcome === 'loss').length
+
+  const next = () => {
+    if (last) navigation.replace(GamesRoutes.GAME_OVER, { gameId: params.gameId })
+    else navigation.goBack()
+  }
+
+  const renderCard = (side: Side, card: HandCard | undefined) => {
+    const mine = side === 'me'
+    const won = result.outcome === (mine ? 'win' : 'loss')
+    const lost = result.outcome === (mine ? 'loss' : 'win')
+    const rotate = mine ? '-3deg' : '3deg'
+    const front = flip.interpolate({ inputRange: [0, 1], outputRange: ['180deg', '360deg'] })
+    const back = flip.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] })
+    return (
+      <View style={styles.column}>
+        <Text style={styles.who(mine)}>{mine ? 'You' : opponentName}</Text>
+        <View style={styles.cardSlot}>
+          <Animated.View
+            style={[
+              styles.face,
+              { transform: [{ perspective: 900 }, { rotate }, { rotateY: back }] }
+            ]}
+          >
+            <View style={styles.cardBack}>
+              <CardPhoto icon={false} style={StyleSheet.absoluteFill} />
+              <View style={styles.seal} />
+            </View>
+          </Animated.View>
+          <Animated.View
+            style={[
+              styles.face,
+              {
+                opacity: lost
+                  ? verdict.interpolate({ inputRange: [0, 1], outputRange: [1, 0.55] })
+                  : 1,
+                transform: [{ perspective: 900 }, { rotate }, { rotateY: front }]
+              }
+            ]}
+          >
+            <View style={styles.cardFront}>
+              <CardPhoto style={styles.photo} />
+              <View style={styles.cardFooter}>
+                <Text numberOfLines={1} style={styles.cardName}>
+                  {card?.name ?? '?'}
+                </Text>
+                <Text style={styles.overall}>OVERALL</Text>
+                <Text style={styles.cardPoints(won)}>{card?.points ?? '–'}</Text>
+              </View>
+              {won ? (
+                <Animated.View
+                  pointerEvents='none'
+                  style={[styles.winnerBorder, { opacity: verdict }]}
+                />
+              ) : null}
+            </View>
+          </Animated.View>
+        </View>
+        <View style={styles.tagSlot}>
+          {won ? (
+            <Animated.View style={[styles.winnerTag, { opacity: verdict }]}>
+              <Text style={styles.winnerTagText}>Winner</Text>
+            </Animated.View>
+          ) : !mine ? (
+            <Text style={styles.sealed}>Seal verified</Text>
+          ) : null}
+        </View>
+      </View>
+    )
+  }
+
+  return (
+    <LinearGradient
+      colors={[theme.colors.gradientStart, theme.colors.gradientEnd]}
+      end={{ x: 1, y: 1 }}
+      start={{ x: 0, y: 0 }}
+      style={styles.container}
+    >
+      <StatusBar style='light' />
+      <View style={styles.header}>
+        <Text style={styles.round}>
+          Round {params.round} <Text style={styles.roundOf}>of {total}</Text>
+        </Text>
+        <View style={styles.revealed}>
+          <View style={styles.dot} />
+          <Text style={styles.revealedText}>Revealed on both phones</Text>
+        </View>
+      </View>
+
+      <Animated.View style={[styles.verdict, { opacity: verdict }]}>
+        <Text style={styles.kicker}>{kicker}</Text>
+        <Text style={styles.headline}>{headline}</Text>
+      </Animated.View>
+
+      <View style={styles.cards}>
+        {renderCard('me', result.mine)}
+        {renderCard('them', result.theirs)}
+      </View>
+
+      <View style={styles.scoreBox}>
+        <Text style={styles.scoreName}>You</Text>
+        <Text style={styles.scoreValue}>
+          {myScore} – {theirScore}
+        </Text>
+        <Text style={styles.scoreName}>{opponentName}</Text>
+      </View>
+
+      <Pressable onPress={next} style={({ pressed }) => styles.button(pressed)}>
+        <Text style={styles.buttonText}>{last ? 'See results' : 'Next round'}</Text>
+      </Pressable>
+    </LinearGradient>
+  )
+}
+
+const CARD_RATIO = 0.77
+
+const styles = StyleSheet.create((theme, rt) => ({
+  container: {
+    flex: 1,
+    gap: theme.spacing.md,
+    paddingHorizontal: theme.spacing.md,
+    paddingTop: rt.insets.top + theme.spacing.md,
+    paddingBottom: theme.sizes.tabBar + theme.spacing.md
+  },
+  muted: {
+    color: theme.colors.textMuted,
+    fontSize: theme.fontSizes.sm
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between'
+  },
+  round: {
+    color: theme.colors.text,
+    fontSize: theme.fontSizes.md,
+    fontWeight: theme.fontWeights.bold
+  },
+  roundOf: {
+    color: theme.colors.textSecondary,
+    fontWeight: theme.fontWeights.regular
+  },
+  revealed: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6
+  },
+  dot: {
+    width: 6,
+    height: 6,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.syncRevealed
+  },
+  revealedText: {
+    color: theme.colors.textSecondary,
+    fontSize: theme.fontSizes.xs
+  },
+  verdict: {
+    alignItems: 'center',
+    gap: 4
+  },
+  kicker: {
+    color: theme.colors.points,
+    fontSize: theme.fontSizes.xs,
+    fontWeight: theme.fontWeights.bold,
+    letterSpacing: 1.5
+  },
+  headline: {
+    color: theme.colors.text,
+    fontFamily: theme.fonts.display,
+    fontSize: theme.fontSizes.xxl,
+    fontWeight: theme.fontWeights.bold
+  },
+  cards: {
+    flex: 1,
+    minHeight: 0,
+    flexDirection: 'row',
+    gap: theme.spacing.sm
+  },
+  column: {
+    flex: 1,
+    alignItems: 'center',
+    gap: theme.spacing.xs
+  },
+  who: (mine: boolean) => ({
+    color: mine ? theme.colors.text : theme.colors.textSecondary,
+    fontSize: theme.fontSizes.sm,
+    fontWeight: theme.fontWeights.semibold
+  }),
+  cardSlot: {
+    flex: 1,
+    width: '100%',
+    minHeight: 0,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  // Both faces sit on top of each other; backface hiding shows whichever faces the viewer
+  face: {
+    position: 'absolute',
+    height: '100%',
+    aspectRatio: CARD_RATIO,
+    maxWidth: '100%',
+    backfaceVisibility: 'hidden'
+  },
+  cardBack: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    borderWidth: theme.borderWidths.md,
+    borderColor: theme.colors.borderStrong,
+    borderRadius: theme.radii.xl,
+    backgroundColor: theme.colors.surfaceInset
+  },
+  seal: {
+    width: 44,
+    height: 44,
+    borderWidth: theme.borderWidths.md,
+    borderStyle: 'dashed',
+    borderColor: theme.colors.points,
+    borderRadius: theme.radii.pill
+  },
+  cardFront: {
+    flex: 1,
+    overflow: 'hidden',
+    borderWidth: theme.borderWidths.md,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radii.xl,
+    backgroundColor: theme.colors.surfaceInset
+  },
+  photo: {
+    flex: 1
+  },
+  cardFooter: {
+    padding: theme.spacing.sm,
+    backgroundColor: theme.colors.surfaceInset
+  },
+  cardName: {
+    color: theme.colors.text,
+    fontFamily: theme.fonts.display,
+    fontSize: theme.fontSizes.md,
+    fontWeight: theme.fontWeights.bold
+  },
+  overall: {
+    color: theme.colors.textMuted,
+    fontSize: theme.fontSizes.xs,
+    letterSpacing: 1.5
+  },
+  cardPoints: (won: boolean) => ({
+    color: won ? theme.colors.points : theme.colors.textSecondary,
+    fontFamily: theme.fonts.display,
+    fontSize: theme.fontSizes.xxl,
+    fontWeight: theme.fontWeights.bold
+  }),
+  winnerBorder: {
+    ...StyleSheet.absoluteFillObject,
+    borderWidth: theme.borderWidths.lg,
+    borderColor: theme.colors.points,
+    borderRadius: theme.radii.xl
+  },
+  tagSlot: {
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  winnerTag: {
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: 4,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.points
+  },
+  winnerTagText: {
+    color: theme.colors.onPoints,
+    fontSize: theme.fontSizes.sm,
+    fontWeight: theme.fontWeights.bold
+  },
+  sealed: {
+    color: theme.colors.textMuted,
+    fontSize: theme.fontSizes.sm
+  },
+  scoreBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: theme.spacing.sm,
+    padding: theme.spacing.md,
+    borderWidth: theme.borderWidths.sm,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radii.xl,
+    backgroundColor: theme.colors.surface
+  },
+  scoreName: {
+    color: theme.colors.textSecondary,
+    fontSize: theme.fontSizes.md,
+    fontWeight: theme.fontWeights.medium
+  },
+  scoreValue: {
+    color: theme.colors.points,
+    fontFamily: theme.fonts.display,
+    fontSize: theme.fontSizes.xl,
+    fontWeight: theme.fontWeights.bold
+  },
+  button: (pressed: boolean) => ({
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: theme.sizes.button,
+    borderRadius: theme.radii.lg,
+    backgroundColor: pressed ? theme.colors.primaryActive : theme.colors.primary
+  }),
+  buttonText: {
+    color: theme.colors.onPrimary,
+    fontSize: theme.fontSizes.md,
+    fontWeight: theme.fontWeights.bold
+  }
+}))
