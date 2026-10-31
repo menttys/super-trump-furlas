@@ -83,6 +83,8 @@ export function CreateCards() {
 
   const start = () => {
     if (!complete || hostCheck || game?.compromised) return
+    // Clear the invite/cards screens so the next new game starts from the form, not this game
+    navigation.reset({ index: 0, routes: [{ name: NewGameRoutes.NEW_GAME_FORM }] })
     navigation.navigate(RootRoutes.TABS, {
       screen: TabRoutes.HOME,
       // initial: false keeps Home under Play, so finishing the game can return to it

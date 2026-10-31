@@ -221,7 +221,11 @@ export function Play() {
                       if (node) cardRefs.current.set(card.id, node)
                       else cardRefs.current.delete(card.id)
                     }}
-                    style={styles.handCard(card.id === selectedId, used)}
+                    style={styles.handCard(
+                      card.id === selectedId,
+                      used,
+                      (windowHeight * CARD_HEIGHT_RATIO) / 3
+                    )}
                   >
                     <CardPhoto icon={false} style={styles.handPhoto} />
                     <View style={styles.handFooter}>
@@ -455,10 +459,11 @@ const styles = StyleSheet.create((theme, rt) => ({
   },
   hand: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: theme.spacing.xs
   },
-  handCard: (selected: boolean, used: boolean) => ({
-    flex: 1,
+  handCard: (selected: boolean, used: boolean, height: number) => ({
+    height,
     aspectRatio: 0.75,
     overflow: 'hidden',
     borderWidth: selected ? theme.borderWidths.md : theme.borderWidths.sm,
