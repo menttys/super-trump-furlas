@@ -6,7 +6,7 @@ export type GameBadge = 'yourTurn' | 'offline' | 'none'
 export type Game = {
   id: string
   name: string
-  opponent: string
+  opponent?: string
   detail: string
   score: string
   badge: GameBadge
@@ -28,7 +28,8 @@ export function GameCard({ game, onPress }: { game: Game; onPress?: () => void }
           {game.name}
         </Text>
         <Text numberOfLines={2} style={styles.detail}>
-          vs {game.opponent} · {game.detail}
+          {game.opponent ? `vs ${game.opponent} · ` : ''}
+          {game.detail}
         </Text>
       </View>
       {game.badge !== 'none' && (

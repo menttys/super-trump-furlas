@@ -7,6 +7,8 @@ declare module 'framed-stream' {
     constructor(stream: unknown)
     on(event: 'data', listener: (data: Uint8Array) => void): this
     on(event: 'error', listener: (err: Error) => void): this
+    off(event: 'data', listener: (data: Uint8Array) => void): this
+    off(event: 'error', listener: (err: Error) => void): this
     write(data: string): void
     destroy(): void
   }

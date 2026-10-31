@@ -23,7 +23,7 @@ export function NewGame() {
   const create = () => {
     if (!canCreate) return
     send({ type: 'host' })
-    navigation.navigate(NewGameRoutes.INVITE, {
+    navigation.navigate(NewGameRoutes.CREATE_CARDS, {
       gameName: gameName.trim(),
       playerName: playerName.trim()
     })

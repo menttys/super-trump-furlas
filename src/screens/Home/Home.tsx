@@ -5,6 +5,7 @@ import { Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-na
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { Game, GameCard } from '@/components/GameCard'
+import { useGames } from '@/hooks/useGames'
 import { useWorker } from '@/hooks/useWorker'
 
 import { version } from '../../../package.json'
@@ -40,6 +41,7 @@ const GAMES: Game[] = [
 export function Home() {
   const { theme } = useUnistyles()
   const { update, send } = useWorker()
+  const { games } = useGames()
   const { status } = update
   const applying = status === 'applying' || status === 'applied'
   const [joining, setJoining] = useState(false)
@@ -124,7 +126,7 @@ export function Home() {
 
         <Text style={styles.sectionTitle}>YOUR GAMES</Text>
         <View style={styles.list}>
-          {GAMES.map((game) => (
+          {[...games, ...GAMES].map((game) => (
             <GameCard game={game} key={game.id} />
           ))}
         </View>

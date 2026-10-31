@@ -1,10 +1,10 @@
 import { WorkerProvider } from '@/hooks/useWorker'
-import TabNavigator from '@/navigation/TabNavigator'
+import RootStack from '@/navigation/RootStack'
 
 export default function App() {
   return (
     <WorkerProvider>
-      <TabNavigator />
+      <RootStack />
     </WorkerProvider>
   )
 }
