@@ -10,6 +10,8 @@ import b4a from 'b4a'
 import bundle from '../worker.bundle.js'
 import { version, upgrade, name, productName } from '../../package.json'
 
+export type HandCard = { id: string; name: string; points: number }
+
 export type Entry = { key: string; value: string; hasFile: boolean }
 
 export type WorkerGame = { id: string; writerKey: string; writable: boolean; entries: Entry[] }
@@ -18,7 +20,7 @@ export type UpdateStatus =
   'idle' | 'updating' | 'updated' | 'applying' | 'applied' | 'incompatible' | 'failed'
 
 export type WorkerRequest =
-  | { type: 'createGame'; ref: string; name: string; playerName: string }
+  | { type: 'createGame'; ref: string; name: string; playerName: string; cards?: HandCard[] }
   | { type: 'join'; invite: string }
   | { type: 'add'; gameId: string; key: string; value: string; file?: string }
   | { type: 'remove'; gameId: string; key: string }

@@ -44,6 +44,7 @@ const sendError = (action, err) => {
 const PAIR_TIMEOUT = 120000
 const GAME_KEY = 'game'
 const PLAYER_PREFIX = 'player:'
+const HAND_PREFIX = 'hand:'
 const vaultDirs = store.get({ name: 'game-vaults' })
 const games = new Map() // game id (the vault key in hex) -> { pass, store }
 let activePairer = null
@@ -132,7 +133,7 @@ async function boot() {
 const vaultReady = boot()
 vaultReady.catch((err) => sendError('boot', err))
 
-async function createGame({ ref, name, playerName }) {
+async function createGame({ ref, name, playerName, cards }) {
   const dirname = `game-${Date.now()}`
   const id = await openVault(dirname)
   const { pass, store: passStore } = games.get(id)
@@ -141,6 +142,9 @@ async function createGame({ ref, name, playerName }) {
       GAME_KEY,
       JSON.stringify({ name, host: playerName, hostWriterKey: hex(pass.writerKey) })
     )
+    if (cards?.length) {
+      await pass.add(`${HAND_PREFIX}${hex(pass.writerKey)}`, JSON.stringify({ cards }))
+    }
     await vaultDirs.append(b4a.from(dirname))
     send({ type: 'gameCreated', ref, id, invite: await pass.createInvite({ readOnly: false }) })
   } catch (err) {

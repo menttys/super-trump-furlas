@@ -41,7 +41,7 @@ facts.
   failed join leaves its empty directory behind.
 - Vault records: `game` holds `{ name, host, hostWriterKey }` and `player:<writerKey>`
   holds `{ name }` for a guest. Comparing `hostWriterKey` with the local `writerKey` gives
-  the device's role; see `src/utils/gameCard.ts`.
+  the device's role; see `src/utils/gameCard.ts`. The host's cards live in `hand:<writerKey>` (`{ cards: [{ id, name, points }] }`) and each round's choice in `pick:<round>:<writerKey>` (`{ cardId }`); `src/utils/play.ts` derives round, score and locked state from them. A pick can be removed until both players have picked.
 - Worker requests run one at a time in arrival order so a read sees earlier writes;
   `join` runs outside that queue because it can take up to its 2 minute timeout.
 - `bare-pack` runs with `--linked` and four `--host` targets, so native addons resolve

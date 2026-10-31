@@ -1,11 +1,15 @@
 import { LinearGradient } from 'expo-linear-gradient'
 import { StatusBar } from 'expo-status-bar'
-import { useState } from 'react'
+import { useNavigation } from '@react-navigation/native'
+import type { StackNavigationProp } from '@react-navigation/stack'
+import { useEffect, useRef, useState } from 'react'
 import { Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { GameCard } from '@/components/GameCard'
 import { useWorker } from '@/hooks/useWorker'
+import { GamesRoutes } from '@/navigation/routes'
+import { GamesStackParamList } from '@/navigation/types/navigation'
 import { toGameCard } from '@/utils/gameCard'
 
 import { version } from '../../../package.json'
@@ -17,6 +21,21 @@ export function Home() {
   const applying = status === 'applying' || status === 'applied'
   const [joining, setJoining] = useState(false)
   const [inviteInput, setInviteInput] = useState('')
+  const navigation = useNavigation<StackNavigationProp<GamesStackParamList, GamesRoutes.HOME>>()
+  // Ids known when a join starts, so the game that appears afterwards is the joined one
+  const knownIds = useRef<Set<string> | null>(null)
+
+  useEffect(() => {
+    if (!knownIds.current) return
+    const joined = games.find(({ id }) => !knownIds.current?.has(id))
+    if (!joined) return
+    knownIds.current = null
+    navigation.navigate(GamesRoutes.PLAY, { gameId: joined.id })
+  }, [games, navigation])
+
+  useEffect(() => {
+    if (error?.action === 'join') knownIds.current = null
+  }, [error])
 
   const updateMessage =
     status === 'updating'
@@ -32,6 +51,7 @@ export function Home() {
   const join = () => {
     const trimmed = inviteInput.trim()
     if (!trimmed) return
+    knownIds.current = new Set(games.map(({ id }) => id))
     send({ type: 'join', invite: trimmed })
     setInviteInput('')
     setJoining(false)
@@ -101,7 +121,11 @@ export function Home() {
         <Text style={styles.sectionTitle}>YOUR GAMES</Text>
         <View style={styles.list}>
           {games.map((game) => (
-            <GameCard game={toGameCard(game)} key={game.id} />
+            <GameCard
+              game={toGameCard(game)}
+              key={game.id}
+              onPress={() => navigation.navigate(GamesRoutes.PLAY, { gameId: game.id })}
+            />
           ))}
         </View>
 

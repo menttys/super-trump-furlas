@@ -1,4 +1,4 @@
-import { NewGameRoutes, RootRoutes, TabRoutes } from '../routes'
+import { GamesRoutes, NewGameRoutes, RootRoutes, TabRoutes } from '../routes'
 
 export type RootStackParamList = {
   [RootRoutes.TABS]: undefined
@@ -8,6 +8,11 @@ export type RootStackParamList = {
 export type TabParamList = {
   [TabRoutes.HOME]: undefined
   [TabRoutes.NEW_GAME]: undefined
+}
+
+export type GamesStackParamList = {
+  [GamesRoutes.HOME]: undefined
+  [GamesRoutes.PLAY]: { gameId: string }
 }
 
 export type NewGameStackParamList = {

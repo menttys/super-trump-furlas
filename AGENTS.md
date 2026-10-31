@@ -80,7 +80,7 @@ tarballs or replacing the specs.
   updates; release sends `'true'`. The value is a **string**, and any string other than
   `'false'` enables updates
 - Pipe frames are JSON objects with a `type`, framed by `FramedStream` on both ends.
-  App → worker: `createGame`, `join`, `add`, `remove`, `getFile` (the last three take a
+  App → worker: `createGame` (optional `cards` become the host's `hand:` record), `join`, `add`, `remove`, `getFile` (the last three take a
   `gameId`), `applyUpdate`. Worker → app: `games` (each with `id`, `writerKey`, `writable`
   and `entries`, which have `hasFile` but no file bytes), `joining` (`active`), `file`
   (`gameId`, `key`, `data` in base64), `gameCreated` (`ref`, `id`, `invite`), `error`, and

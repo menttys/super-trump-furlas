@@ -7,6 +7,7 @@ import { StatusBar } from 'expo-status-bar'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
+import { CardPhoto } from '@/components/CardPhoto'
 import { DECK_SIZE, useGames } from '@/hooks/useGames'
 import { useWorker } from '@/hooks/useWorker'
 import { NewGameRoutes, RootRoutes } from '@/navigation/routes'
@@ -32,7 +33,13 @@ export function CreateCards() {
   const start = () => {
     if (!complete) return
     const ref = `${Date.now()}`
-    send({ type: 'createGame', ref, name: params.gameName, playerName: params.playerName })
+    send({
+      type: 'createGame',
+      ref,
+      name: params.gameName,
+      playerName: params.playerName,
+      cards: draftCards
+    })
     clearDraft()
     navigation.navigate(NewGameRoutes.INVITE, { ...params, ref })
   }
@@ -62,12 +69,11 @@ export function CreateCards() {
         <View style={styles.grid}>
           {draftCards.map((card) => (
             <Pressable key={card.id} onLongPress={() => removeCard(card.id)} style={styles.card}>
-              <View style={styles.photo}>
-                <Text style={styles.photoIcon}>☺</Text>
+              <CardPhoto style={styles.photo}>
                 <View style={styles.points}>
                   <Text style={styles.pointsText}>{card.points}</Text>
                 </View>
-              </View>
+              </CardPhoto>
               <Text numberOfLines={1} style={styles.cardName}>
                 {card.name}
               </Text>
@@ -161,14 +167,7 @@ const styles = StyleSheet.create((theme, rt) => ({
     backgroundColor: theme.colors.surface
   },
   photo: {
-    height: 96,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: theme.colors.placeholder
-  },
-  photoIcon: {
-    color: theme.colors.placeholderIcon,
-    fontSize: theme.fontSizes.xl
+    height: 96
   },
   points: {
     position: 'absolute',
