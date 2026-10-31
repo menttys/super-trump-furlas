@@ -74,11 +74,11 @@ export function toPlayState({ writerKey, entries }: WorkerGame): PlayState {
   let opponentScore = 0
   const usedRounds = new Map<string, number>()
   const results: RoundResult[] = []
-  const opponentHands = entries.filter(
-    ({ key }) => key.startsWith(HAND_PREFIX) && key !== `${HAND_PREFIX}${writerKey}`
-  )
+  // Every hand is searched, mine included: the guest plays the host's deck, so the host
+  // has to find the guest's cards in their own hand
   const opponentCards = new Map(
-    opponentHands
+    entries
+      .filter(({ key }) => key.startsWith(HAND_PREFIX))
       .flatMap((entry) => parse<{ cards: HandCard[] }>(entry)?.cards ?? [])
       .map((c) => [c.id, c])
   )
