@@ -87,4 +87,7 @@ yarn-error.*
 # typescript
 *.tsbuildinfo
 
+# Claude AI local files
+.claude/
+
 # @end expo-cli

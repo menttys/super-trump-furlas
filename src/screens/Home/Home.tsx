@@ -38,22 +38,22 @@ export function Home() {
 
   // A game that finishes while Home is showing opens its results
   const focused = useIsFocused()
-  const finishedIds = useRef<Set<string> | null>(null)
+  const inProgressIds = useRef<Set<string>>(new Set())
   useEffect(() => {
-    // Games already finished when the list first arrives are the baseline, not new results
     if (!gamesLoaded) return
-    const finished = new Set(
-      games
-        .filter((game) => {
-          const play = toPlayState(game)
-          return play.hand.length > 0 && play.results.length >= play.hand.length
-        })
-        .map(({ id }) => id)
-    )
-    const previous = finishedIds.current
-    finishedIds.current = finished
-    if (!previous || !focused) return
-    const gameId = [...finished].find((id) => !previous.has(id))
+    const inProgress = new Set<string>()
+    const finished = new Set<string>()
+    for (const game of games) {
+      const play = toPlayState(game)
+      if (play.hand.length === 0) continue
+      if (play.results.length >= play.hand.length) finished.add(game.id)
+      else inProgress.add(game.id)
+    }
+    // Only a game seen in progress here can finish: ones that load already finished are not new results
+    const previous = inProgressIds.current
+    inProgressIds.current = inProgress
+    if (!focused) return
+    const gameId = [...finished].find((id) => previous.has(id))
     if (gameId) navigation.navigate(GamesRoutes.GAME_OVER, { gameId })
   }, [games, gamesLoaded, focused, navigation])
 
