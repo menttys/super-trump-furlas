@@ -1,0 +1,469 @@
+import { useNavigation, useRoute } from '@react-navigation/native'
+import type { RouteProp } from '@react-navigation/native'
+import { LinearGradient } from 'expo-linear-gradient'
+import { StatusBar } from 'expo-status-bar'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Animated, Easing, Pressable, ScrollView, Text, View } from 'react-native'
+import { StyleSheet, useUnistyles } from 'react-native-unistyles'
+
+import { CardPhoto } from '@/components/CardPhoto'
+import { useWorker } from '@/hooks/useWorker'
+import { GamesRoutes } from '@/navigation/routes'
+import { GamesStackParamList } from '@/navigation/types/navigation'
+import { toPlayState } from '@/utils/play'
+
+export function Play() {
+  const { theme } = useUnistyles()
+  const navigation = useNavigation()
+  const { params } = useRoute<RouteProp<GamesStackParamList, GamesRoutes.PLAY>>()
+  const { games, send, error } = useWorker()
+
+  const game = games.find(({ id }) => id === params.gameId)
+  const play = useMemo(() => (game ? toPlayState(game) : null), [game])
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+
+  // Follow the saved pick, so a pick made on another run or a new round shows up here
+  const savedPickId = play?.myPickId ?? null
+  const round = play?.round
+  useEffect(() => {
+    setSelectedId(savedPickId)
+  }, [savedPickId, round])
+
+  // A picked card's values fly from its hand slot to the big card
+  const cardRefs = useRef(new Map<string, View>())
+  const previewRef = useRef<View>(null)
+  const progress = useRef(new Animated.Value(0)).current
+  const [flight, setFlight] = useState<{
+    id: string
+    name: string
+    points: number
+    from: { x: number; y: number; width: number; height: number }
+    to: { x: number; y: number; width: number; height: number }
+  } | null>(null)
+
+  const pick = (card: { id: string; name: string; points: number }) => {
+    if (card.id === selectedId) return
+    setSelectedId(card.id)
+    const slot = cardRefs.current.get(card.id)
+    const target = previewRef.current
+    if (!slot || !target) return
+    slot.measureInWindow((sx, sy, sw, sh) => {
+      target.measureInWindow((tx, ty, tw, th) => {
+        progress.stopAnimation()
+        progress.setValue(0)
+        setFlight({
+          id: card.id,
+          name: card.name,
+          points: card.points,
+          from: { x: sx, y: sy, width: sw, height: sh },
+          to: { x: tx, y: ty, width: tw, height: th }
+        })
+        Animated.timing(progress, {
+          toValue: 1,
+          duration: 380,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true
+        }).start(({ finished }) => {
+          if (finished) setFlight(null)
+        })
+      })
+    })
+  }
+
+  if (!game || !play) {
+    return (
+      <LinearGradient
+        colors={[theme.colors.gradientStart, theme.colors.gradientEnd]}
+        style={styles.container}
+      >
+        <Pressable onPress={() => navigation.goBack()} style={styles.back}>
+          <Text style={styles.backText}>‹ Back</Text>
+        </Pressable>
+        <Text style={styles.muted}>Game not found</Text>
+      </LinearGradient>
+    )
+  }
+
+  const selected = play.hand.find(({ id }) => id === selectedId)
+  // Values leave the hand slot for the big card once picked; the big card shows them after landing
+  const arrived = !!selected && flight?.id !== selected.id
+  const confirmed = savedPickId !== null && savedPickId === selectedId
+  const waitingForOpponent = !play.opponentPicked
+  const opponentName = play.opponent ?? 'Your opponent'
+
+  const ready = () => {
+    if (!selected) return
+    send({
+      type: 'add',
+      gameId: game.id,
+      key: play.pickKey,
+      value: JSON.stringify({ cardId: selected.id })
+    })
+  }
+
+  // Only possible while the opponent hasn't picked, otherwise the round is sealed
+  const unselect = () => {
+    send({ type: 'remove', gameId: game.id, key: play.pickKey })
+    setSelectedId(null)
+  }
+
+  const status = play.locked
+    ? 'Both cards are in'
+    : play.opponentPicked
+      ? `${opponentName} has chosen`
+      : `${opponentName} is choosing…`
+  const statusDetail = play.locked
+    ? 'Your picks are sealed for this round.'
+    : play.opponentPicked
+      ? 'Pick a card and press Ready.'
+      : 'No rush. Your pick is saved even if they go offline.'
+
+  return (
+    <LinearGradient
+      colors={[theme.colors.gradientStart, theme.colors.gradientEnd]}
+      end={{ x: 1, y: 1 }}
+      start={{ x: 0, y: 0 }}
+      style={styles.container}
+    >
+      <StatusBar style='light' />
+      <View style={styles.header}>
+        <Text style={styles.round}>
+          Round {play.round} <Text style={styles.roundOf}>of {play.hand.length}</Text>
+        </Text>
+        <Text style={styles.score}>
+          You{' '}
+          <Text style={styles.points}>
+            {play.myScore} – {play.opponentScore}
+          </Text>{' '}
+          {play.opponent ?? ''}
+        </Text>
+      </View>
+
+      <View style={styles.status}>
+        <CardPhoto icon={false} style={styles.statusThumb} />
+        <View style={styles.statusText}>
+          <Text style={styles.statusTitle}>{status}</Text>
+          <Text style={styles.statusDetail}>{statusDetail}</Text>
+        </View>
+      </View>
+
+      <View style={styles.preview}>
+        <View ref={previewRef} style={styles.selectedCard(!!selected)}>
+          <CardPhoto style={styles.photo} />
+          <View style={styles.cardFooter}>
+            <View style={styles.cardInfo}>
+              <Text style={styles.overall}>OVERALL</Text>
+              <Text numberOfLines={1} style={styles.cardName}>
+                {selected ? (arrived ? selected.name : '') : 'Pick a card'}
+              </Text>
+            </View>
+            <Text style={styles.cardPoints}>
+              {selected ? (arrived ? selected.points : '') : '–'}
+            </Text>
+          </View>
+        </View>
+      </View>
+
+      <View style={styles.bottom}>
+        <Text style={styles.handLabel}>Your hand · used cards are greyed out</Text>
+        {play.hand.length === 0 ? (
+          <Text style={styles.muted}>You have no cards in this game yet</Text>
+        ) : (
+          <View style={styles.hand}>
+            {play.hand.map((card) => {
+              const usedRound = play.usedRounds.get(card.id)
+              const used = usedRound !== undefined
+              return (
+                <Pressable
+                  disabled={used || play.locked}
+                  key={card.id}
+                  onPress={() => pick(card)}
+                  ref={(node) => {
+                    if (node) cardRefs.current.set(card.id, node)
+                    else cardRefs.current.delete(card.id)
+                  }}
+                  style={styles.handCard(card.id === selectedId, used)}
+                >
+                  <CardPhoto icon={false} style={StyleSheet.absoluteFill} />
+                  {card.id === selectedId ? null : (
+                    <>
+                      <Text numberOfLines={1} style={styles.handName(used)}>
+                        {card.name}
+                      </Text>
+                      <Text style={styles.handPoints(used)}>
+                        {used ? `R${usedRound}` : card.points}
+                      </Text>
+                    </>
+                  )}
+                </Pressable>
+              )
+            })}
+          </View>
+        )}
+
+        {error?.action === 'add' || error?.action === 'remove' ? (
+          <Text style={styles.error}>{error.message}</Text>
+        ) : null}
+
+        {confirmed && waitingForOpponent ? (
+          <Pressable onPress={unselect} style={styles.secondary}>
+            <Text style={styles.secondaryText}>Waiting for {opponentName} · Change pick</Text>
+          </Pressable>
+        ) : (
+          <Pressable
+            disabled={!selected || play.locked || confirmed}
+            onPress={ready}
+            style={({ pressed }) =>
+              styles.button(pressed, !!selected && !play.locked && !confirmed)
+            }
+          >
+            <Text style={styles.buttonText(!!selected && !play.locked && !confirmed)}>
+              {play.locked ? 'Locked in' : 'Ready'}
+            </Text>
+          </Pressable>
+        )}
+      </View>
+
+      {flight ? (
+        <Animated.View
+          pointerEvents='none'
+          style={[
+            styles.flying,
+            {
+              left: flight.from.x,
+              top: flight.from.y,
+              width: flight.from.width,
+              height: flight.from.height,
+              transform: [
+                {
+                  translateX: progress.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [
+                      0,
+                      flight.to.x + flight.to.width / 2 - (flight.from.x + flight.from.width / 2)
+                    ]
+                  })
+                },
+                {
+                  translateY: progress.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [
+                      0,
+                      flight.to.y + flight.to.height - 40 - (flight.from.y + flight.from.height)
+                    ]
+                  })
+                },
+                { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [1, 1.6] }) }
+              ],
+              opacity: progress.interpolate({ inputRange: [0, 0.85, 1], outputRange: [1, 1, 0] })
+            }
+          ]}
+        >
+          <Text numberOfLines={1} style={styles.handName(false)}>
+            {flight.name}
+          </Text>
+          <Text style={styles.handPoints(false)}>{flight.points}</Text>
+        </Animated.View>
+      ) : null}
+    </LinearGradient>
+  )
+}
+
+const styles = StyleSheet.create((theme, rt) => ({
+  container: {
+    flex: 1,
+    gap: theme.spacing.lg,
+    paddingHorizontal: theme.spacing.md,
+    paddingTop: rt.insets.top + theme.spacing.md,
+    paddingBottom: theme.sizes.tabBar + theme.spacing.md
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between'
+  },
+  back: {
+    paddingVertical: theme.spacing.xs
+  },
+  backText: {
+    color: theme.colors.textSecondary,
+    fontSize: theme.fontSizes.md
+  },
+  round: {
+    color: theme.colors.text,
+    fontSize: theme.fontSizes.md,
+    fontWeight: theme.fontWeights.bold
+  },
+  roundOf: {
+    color: theme.colors.textSecondary,
+    fontWeight: theme.fontWeights.regular
+  },
+  score: {
+    color: theme.colors.text,
+    fontSize: theme.fontSizes.md,
+    fontWeight: theme.fontWeights.medium
+  },
+  points: {
+    color: theme.colors.points,
+    fontFamily: theme.fonts.display,
+    fontSize: theme.fontSizes.lg,
+    fontWeight: theme.fontWeights.bold
+  },
+  muted: {
+    color: theme.colors.textMuted,
+    fontSize: theme.fontSizes.sm
+  },
+  status: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+    padding: theme.spacing.sm,
+    borderWidth: theme.borderWidths.sm,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radii.xl,
+    backgroundColor: theme.colors.surface
+  },
+  statusThumb: {
+    width: 44,
+    height: 60,
+    overflow: 'hidden',
+    borderWidth: theme.borderWidths.sm,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radii.sm
+  },
+  statusText: {
+    flex: 1,
+    gap: 2
+  },
+  statusTitle: {
+    color: theme.colors.text,
+    fontSize: theme.fontSizes.md,
+    fontWeight: theme.fontWeights.bold
+  },
+  statusDetail: {
+    color: theme.colors.textMuted,
+    fontSize: theme.fontSizes.sm
+  },
+  // The card shrinks to the space left between the status box and the hand, never overlapping
+  preview: {
+    flex: 1,
+    minHeight: 0,
+    alignItems: 'center',
+    paddingVertical: theme.spacing.xs
+  },
+  selectedCard: (active: boolean) => ({
+    height: '100%',
+    aspectRatio: 0.77,
+    maxWidth: 222,
+    overflow: 'hidden',
+    borderWidth: theme.borderWidths.md,
+    borderColor: active ? theme.colors.points : theme.colors.border,
+    borderRadius: theme.radii.xl,
+    backgroundColor: theme.colors.surfaceInset
+  }),
+  photo: {
+    flex: 1
+  },
+  cardFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: theme.spacing.sm,
+    backgroundColor: theme.colors.surfaceInset
+  },
+  cardInfo: {
+    flex: 1
+  },
+  overall: {
+    color: theme.colors.textMuted,
+    fontSize: theme.fontSizes.xs,
+    letterSpacing: 1.5
+  },
+  cardName: {
+    color: theme.colors.text,
+    fontFamily: theme.fonts.display,
+    fontSize: theme.fontSizes.lg,
+    fontWeight: theme.fontWeights.bold
+  },
+  cardPoints: {
+    color: theme.colors.points,
+    fontFamily: theme.fonts.display,
+    fontSize: theme.fontSizes.xxl,
+    fontWeight: theme.fontWeights.bold
+  },
+  bottom: {
+    gap: theme.spacing.sm
+  },
+  handLabel: {
+    color: theme.colors.textMuted,
+    fontSize: theme.fontSizes.sm
+  },
+  hand: {
+    flexDirection: 'row',
+    gap: theme.spacing.xs
+  },
+  handCard: (selected: boolean, used: boolean) => ({
+    flex: 1,
+    aspectRatio: 0.75,
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    overflow: 'hidden',
+    paddingBottom: 6,
+    borderWidth: selected ? theme.borderWidths.md : theme.borderWidths.sm,
+    borderColor: selected ? theme.colors.points : theme.colors.border,
+    borderRadius: theme.radii.md,
+    opacity: used ? 0.5 : 1
+  }),
+  handName: (used: boolean) => ({
+    color: used ? theme.colors.textMuted : theme.colors.text,
+    fontSize: theme.fontSizes.xs,
+    fontWeight: theme.fontWeights.semibold
+  }),
+  handPoints: (used: boolean) => ({
+    color: used ? theme.colors.textMuted : theme.colors.points,
+    fontFamily: theme.fonts.display,
+    fontSize: theme.fontSizes.md,
+    fontWeight: theme.fontWeights.bold
+  }),
+  flying: {
+    position: 'absolute',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    paddingBottom: 6
+  },
+  error: {
+    color: theme.colors.primary,
+    fontSize: theme.fontSizes.sm
+  },
+  button: (pressed: boolean, enabled: boolean) => ({
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: theme.sizes.button,
+    marginTop: theme.spacing.xs,
+    borderRadius: theme.radii.lg,
+    backgroundColor: enabled
+      ? pressed
+        ? theme.colors.primaryActive
+        : theme.colors.primary
+      : theme.colors.surfaceRaised
+  }),
+  buttonText: (enabled: boolean) => ({
+    color: enabled ? theme.colors.onPrimary : theme.colors.textMuted,
+    fontSize: theme.fontSizes.md,
+    fontWeight: theme.fontWeights.bold
+  }),
+  secondary: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: theme.sizes.button,
+    marginTop: theme.spacing.xs,
+    borderWidth: theme.borderWidths.sm,
+    borderColor: theme.colors.borderStrong,
+    borderRadius: theme.radii.lg
+  },
+  secondaryText: {
+    color: theme.colors.text,
+    fontSize: theme.fontSizes.md,
+    fontWeight: theme.fontWeights.semibold
+  }
+}))

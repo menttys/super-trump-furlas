@@ -1,0 +1,103 @@
+import type { Entry, HandCard, WorkerGame } from '@/hooks/useWorker'
+
+const GAME_KEY = 'game'
+const PLAYER_PREFIX = 'player:'
+const HAND_PREFIX = 'hand:'
+const PICK_PREFIX = 'pick:'
+
+export type PlayState = {
+  name: string
+  opponent?: string
+  hand: HandCard[]
+  round: number
+  myScore: number
+  opponentScore: number
+  // Card id -> the round it was played in
+  usedRounds: Map<string, number>
+  myPickId: string | null
+  opponentPicked: boolean
+  // The pick is locked once the opponent has picked too
+  locked: boolean
+  pickKey: string
+}
+
+// Vault records come from another device, so a bad one must not crash the screen
+function parse<T>(entry: Entry | undefined): Partial<T> | null {
+  if (!entry) return null
+  try {
+    return JSON.parse(entry.value)
+  } catch {
+    return null
+  }
+}
+
+export const pickKey = (round: number, writerKey: string) => `${PICK_PREFIX}${round}:${writerKey}`
+
+export function toPlayState({ writerKey, entries }: WorkerGame): PlayState {
+  const meta = parse<{ name: string; host: string; hostWriterKey: string }>(
+    entries.find(({ key }) => key === GAME_KEY)
+  )
+  const isHost = meta?.hostWriterKey === writerKey
+  const guest = parse<{ name: string }>(entries.find(({ key }) => key.startsWith(PLAYER_PREFIX)))
+  // A guest has no cards of their own, so they play the deck the game was created with
+  const handEntry =
+    entries.find(({ key }) => key === `${HAND_PREFIX}${writerKey}`) ??
+    entries.find(({ key }) => key.startsWith(HAND_PREFIX))
+  const hand = (parse<{ cards: HandCard[] }>(handEntry)?.cards ?? []).filter(
+    (card) => card && typeof card.id === 'string' && typeof card.points === 'number'
+  )
+
+  // picks[round] = { writerKey: cardId }
+  const picks = new Map<number, Map<string, string>>()
+  for (const entry of entries) {
+    if (!entry.key.startsWith(PICK_PREFIX)) continue
+    const [round, key] = entry.key.slice(PICK_PREFIX.length).split(':')
+    const cardId = parse<{ cardId: string }>(entry)?.cardId
+    if (!cardId || !key || !Number.isInteger(Number(round))) continue
+    const byWriter = picks.get(Number(round)) ?? new Map()
+    byWriter.set(key, cardId)
+    picks.set(Number(round), byWriter)
+  }
+
+  // A round is complete once both players have picked
+  let round = 1
+  let myScore = 0
+  let opponentScore = 0
+  const usedRounds = new Map<string, number>()
+  const opponentHands = entries.filter(
+    ({ key }) => key.startsWith(HAND_PREFIX) && key !== `${HAND_PREFIX}${writerKey}`
+  )
+  const opponentCards = new Map(
+    opponentHands
+      .flatMap((entry) => parse<{ cards: HandCard[] }>(entry)?.cards ?? [])
+      .map((c) => [c.id, c])
+  )
+  while (picks.get(round)?.size === 2) {
+    const byWriter = picks.get(round)!
+    const mine = byWriter.get(writerKey)
+    const theirs = [...byWriter].find(([key]) => key !== writerKey)?.[1]
+    if (mine) usedRounds.set(mine, round)
+    const myPoints = hand.find((c) => c.id === mine)?.points ?? 0
+    const theirPoints = theirs ? (opponentCards.get(theirs)?.points ?? 0) : 0
+    if (myPoints > theirPoints) myScore++
+    else if (theirPoints > myPoints) opponentScore++
+    round++
+  }
+
+  const current = picks.get(round)
+  const opponentPicked = !!current && [...current.keys()].some((key) => key !== writerKey)
+
+  return {
+    name: meta?.name ?? 'Untitled game',
+    opponent: isHost ? guest?.name : meta?.host,
+    hand,
+    round,
+    myScore,
+    opponentScore,
+    usedRounds,
+    myPickId: current?.get(writerKey) ?? null,
+    opponentPicked,
+    locked: opponentPicked && current?.has(writerKey) === true,
+    pickKey: pickKey(round, writerKey)
+  }
+}
