@@ -4,11 +4,11 @@ import { useEffect, useState } from 'react'
 import { KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
-import { DECK_SIZE, MAX_POINTS } from '@/hooks/useGames'
+import { MAX_POINTS } from '@/hooks/useGames'
 import { useWorker } from '@/hooks/useWorker'
 import { RootRoutes } from '@/navigation/routes'
 import { RootStackParamList } from '@/navigation/types/navigation'
-import { cardKey, toDeck } from '@/utils/deck'
+import { cardKey, HALF_DECK, toDeck } from '@/utils/deck'
 import { createRef } from '@/utils/ref'
 
 export function CardForm() {
@@ -28,10 +28,9 @@ export function CardForm() {
   const validPoints = points !== '' && Number.isInteger(value) && value >= 0 && value <= MAX_POINTS
 
   const game = games.find(({ id }) => id === params.gameId)
-  const deck = game ? toDeck(game.entries) : []
-  // The other player can add the last card while this sheet is open. While saving, a full deck
-  // may well be this card arriving ahead of its confirmation
-  const full = deck.length >= DECK_SIZE && !saving && !saved
+  const mine = game ? toDeck(game.entries).filter(({ author }) => author === game.writerKey) : []
+  // While saving, a full half may well be this card arriving ahead of its confirmation
+  const full = mine.length >= HALF_DECK && !saving && !saved
   const canAdd = !!game?.writable && !full && !saving && name.trim().length > 0 && validPoints
 
   useEffect(() => {
@@ -63,13 +62,13 @@ export function CardForm() {
         <View style={styles.header}>
           <Text style={styles.title}>New card</Text>
           <Text style={styles.step}>
-            {full ? `${DECK_SIZE} of ${DECK_SIZE}` : `Card ${deck.length + 1} of ${DECK_SIZE}`}
+            {full ? `${HALF_DECK} of ${HALF_DECK}` : `Card ${mine.length + 1} of ${HALF_DECK}`}
           </Text>
         </View>
 
         {full && (
           <Text style={styles.full}>
-            The deck is full: your opponent added the last card. Close this to see the deck.
+            You already added your half of the deck. Close this to see it.
           </Text>
         )}
 

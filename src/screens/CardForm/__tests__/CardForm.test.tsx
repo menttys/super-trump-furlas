@@ -52,8 +52,8 @@ describe('CardForm', () => {
     expect(navigation.goBack).not.toHaveBeenCalled()
   })
 
-  it('does not blame the opponent when its own card fills the deck', async () => {
-    const almost = Array.from({ length: DECK_SIZE - 1 }, (_, i) => card(`${i}`, i))
+  it('does not claim the deck is full when its own card fills the half', async () => {
+    const almost = Array.from({ length: DECK_SIZE / 2 - 1 }, (_, i) => card(`${i}`, i))
     const game = makeGame({ entries: [...makeGame().entries, ...almost] as never })
     const send = mockWorker({ games: [game] })
     const screen = await render(<CardForm />)
@@ -66,6 +66,6 @@ describe('CardForm', () => {
     })
     await screen.rerender(<CardForm />)
 
-    expect(screen.queryByText(/your opponent added the last card/)).toBeNull()
+    expect(screen.queryByText(/already added your half/)).toBeNull()
   })
 })

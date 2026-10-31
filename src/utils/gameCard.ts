@@ -1,6 +1,6 @@
 import type { Game, GameResult } from '@/components/GameCard'
-import { DECK_SIZE } from '@/hooks/useGames'
 import type { Entry, WorkerGame } from '@/hooks/useWorker'
+import { HALF_DECK } from '@/utils/deck'
 import { toPlayState } from '@/utils/play'
 import { formatPlayed } from '@/utils/formatPlayed'
 
@@ -21,7 +21,7 @@ export function toGameCard(worker: WorkerGame): Game {
   const { id, writerKey, entries } = worker
   const { myScore, opponentScore, results } = toPlayState(worker)
   const score = `${myScore}-${opponentScore}`
-  const finished = results.length >= DECK_SIZE
+  const finished = results.length >= HALF_DECK
   const result: GameResult = !finished
     ? 'none'
     : myScore > opponentScore

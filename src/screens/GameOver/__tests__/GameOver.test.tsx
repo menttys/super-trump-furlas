@@ -24,7 +24,7 @@ const gameWhere = (myCard: string, theirCard: string) =>
       ...makeGame().entries,
       card('high', 10),
       card('low', 5),
-      card('other-low', 5),
+      card('other-low', 5, THEM),
       pick(1, ME, myCard),
       pick(1, THEM, theirCard)
     ] as never

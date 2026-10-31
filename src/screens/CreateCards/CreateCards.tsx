@@ -16,7 +16,7 @@ import { useLeaveGame } from '@/hooks/useLeaveGame'
 import { useWorker } from '@/hooks/useWorker'
 import { GamesRoutes, NewGameRoutes, RootRoutes, TabRoutes } from '@/navigation/routes'
 import { NewGameStackParamList, RootStackParamList } from '@/navigation/types/navigation'
-import { cardKey, toDeck } from '@/utils/deck'
+import { cardKey, HALF_DECK, toDeck } from '@/utils/deck'
 import { toPlayState } from '@/utils/play'
 import { createRef } from '@/utils/ref'
 
@@ -37,15 +37,17 @@ export function CreateCards() {
   const deck = game ? toDeck(game.entries) : []
   const play = game ? toPlayState(game) : null
   const gameName = play?.name ?? 'Your game'
-  const count = deck.length
-  const remaining = DECK_SIZE - count
-  const complete = remaining === 0
+  // Each player adds half; the game starts once both halves are in
+  const count = deck.filter(({ author }) => author === game?.writerKey).length
+  const remaining = HALF_DECK - count
+  const complete = deck.length >= DECK_SIZE
+  const mineDone = remaining === 0
   // A guest checks the code on the join screen, this only guards a game opened some other way
   const hostCheck =
     game && game.hostKey !== game.writerKey
       ? game.players.find(({ writerKey, confirmed }) => writerKey === game.writerKey && !confirmed)
       : undefined
-  const canAdd = !!game?.writable && !complete && !hostCheck && !game?.compromised
+  const canAdd = !!game?.writable && !mineDone && !hostCheck && !game?.compromised
 
   const { leave, leaving, leaveError } = useLeaveGame(() =>
     navigation.navigate(RootRoutes.TABS, {
@@ -109,11 +111,11 @@ export function CreateCards() {
           />
         ) : null}
         <Text style={styles.count}>
-          <Text style={styles.countStrong}>{count}</Text> of {DECK_SIZE} cards
+          <Text style={styles.countStrong}>{count}</Text> of {HALF_DECK} cards
         </Text>
         <View style={styles.progress}>
           {Array.from({ length: DECK_SIZE }, (_, i) => (
-            <View key={i} style={styles.segment(i < count)} />
+            <View key={i} style={styles.segment(i < deck.length)} />
           ))}
         </View>
 
@@ -169,7 +171,9 @@ export function CreateCards() {
           <Text style={styles.buttonText(complete)}>
             {complete
               ? 'Start game'
-              : `${remaining} more card${remaining === 1 ? '' : 's'} needed to start`}
+              : mineDone
+                ? 'Waiting for your opponent’s cards'
+                : `${remaining} more card${remaining === 1 ? '' : 's'} needed to start`}
           </Text>
         </Pressable>
       </View>

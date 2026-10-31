@@ -1,5 +1,6 @@
 import type { Entry, HandCard, WorkerGame } from '@/hooks/useWorker'
-import { toDeck } from '@/utils/deck'
+import { DECK_SIZE } from '@/hooks/useGames'
+import { dealHand, toDeck } from '@/utils/deck'
 
 const GAME_KEY = 'game'
 const PLAYER_PREFIX = 'player:'
@@ -43,7 +44,7 @@ function parse<T>(entry: Entry | undefined): Partial<T> | null {
 
 export const pickKey = (round: number, writerKey: string) => `${PICK_PREFIX}${round}:${writerKey}`
 
-export function toPlayState({ writerKey, entries }: WorkerGame): PlayState {
+export function toPlayState({ id, writerKey, entries }: WorkerGame): PlayState {
   const meta = parse<{ name: string; host: string; hostWriterKey: string }>(
     entries.find(({ key }) => key === GAME_KEY)
   )
@@ -54,8 +55,11 @@ export function toPlayState({ writerKey, entries }: WorkerGame): PlayState {
   const handEntry =
     entries.find(({ key }) => key === `${HAND_PREFIX}${writerKey}`) ??
     entries.find(({ key }) => key.startsWith(HAND_PREFIX))
+  // The deck is dealt once both players have added their half
   const hand = deck.length
-    ? deck
+    ? deck.length >= DECK_SIZE
+      ? dealHand(deck, id, isHost)
+      : deck
     : (parse<{ cards: HandCard[] }>(handEntry)?.cards ?? []).filter(
         (card) => card && typeof card.id === 'string' && typeof card.points === 'number'
       )
