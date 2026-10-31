@@ -36,7 +36,7 @@ const initialState = useWorker.getState()
 const mount = () => render(<WorkerProvider>{null}</WorkerProvider>)
 const getPipe = () => (globalThis as any).__workerPipe.pipe
 const emit = (message: unknown) =>
-  act(async () => void getPipe().emit('data', JSON.stringify(message)))
+  act(() => Promise.resolve(void getPipe().emit('data', JSON.stringify(message))))
 
 beforeEach(() => {
   delete (globalThis as any).__workerPipe
@@ -44,7 +44,7 @@ beforeEach(() => {
 })
 
 describe('send without a running worker', () => {
-  it('sets an error for a regular request', async () => {
+  it('sets an error for a regular request', () => {
     useWorker.getState().send({ type: 'remove', gameId: 'g', key: 'k' })
     expect(useWorker.getState().error).toEqual({
       action: 'remove',
@@ -52,7 +52,7 @@ describe('send without a running worker', () => {
     })
   })
 
-  it('fails the update for applyUpdate', async () => {
+  it('fails the update for applyUpdate', () => {
     useWorker.getState().send({ type: 'applyUpdate' })
     expect(useWorker.getState().update).toEqual({
       status: 'failed',
@@ -88,7 +88,7 @@ describe('WorkerProvider', () => {
 
   it('marks the update as applying on applyUpdate', async () => {
     await mount()
-    await act(async () => useWorker.getState().send({ type: 'applyUpdate' }))
+    await act(() => Promise.resolve(useWorker.getState().send({ type: 'applyUpdate' })))
     expect(useWorker.getState().update.status).toBe('applying')
   })
 
@@ -143,15 +143,15 @@ describe('incoming messages', () => {
   })
 
   it('reloads the app once an update is applied', async () => {
-    ;(reloadAppAsync as jest.Mock).mockResolvedValue(undefined)
+    jest.mocked(reloadAppAsync).mockResolvedValue(undefined)
     await emit({ type: 'update', status: 'applied' })
     expect(reloadAppAsync).toHaveBeenCalledWith('Pear update applied')
   })
 
   it('marks the update failed when the reload rejects', async () => {
-    ;(reloadAppAsync as jest.Mock).mockRejectedValue(new Error('boom'))
+    jest.mocked(reloadAppAsync).mockRejectedValue(new Error('boom'))
     await emit({ type: 'update', status: 'applied' })
-    await act(async () => {})
+    await act(() => Promise.resolve())
     expect(useWorker.getState().update).toEqual({
       status: 'failed',
       message: 'Reload failed: boom'
@@ -159,7 +159,7 @@ describe('incoming messages', () => {
   })
 
   it('reports unreadable messages', async () => {
-    await act(async () => getPipe().emit('data', 'not json'))
+    await act(() => Promise.resolve(void getPipe().emit('data', 'not json')))
     expect(useWorker.getState().error).toEqual({
       action: 'parse',
       message: 'Unreadable message from worker'
@@ -167,7 +167,7 @@ describe('incoming messages', () => {
   })
 
   it('reports pipe errors', async () => {
-    await act(async () => getPipe().emit('error', new Error('pipe broke')))
+    await act(() => Promise.resolve(void getPipe().emit('error', new Error('pipe broke'))))
     expect(useWorker.getState().error).toEqual({ action: 'pipe', message: 'pipe broke' })
   })
 })
