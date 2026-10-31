@@ -102,6 +102,7 @@ function getPipe() {
 
 type WorkerState = {
   games: WorkerGame[]
+  gamesLoaded: boolean
   joining: boolean
   files: Record<string, string | null>
   invites: Record<string, string>
@@ -146,6 +147,7 @@ function settle(ref: string, status: 'done' | 'error', message?: string) {
 
 export const useWorker = create<WorkerState>((set) => ({
   games: [],
+  gamesLoaded: false,
   joining: false,
   files: {},
   invites: {},
@@ -192,7 +194,7 @@ function startWorker() {
 
     switch (message.type) {
       case 'games':
-        setState({ games: message.games })
+        setState({ games: message.games, gamesLoaded: true })
         break
       case 'joining':
         setState({ joining: message.active })

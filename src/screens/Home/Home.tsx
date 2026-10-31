@@ -17,7 +17,7 @@ import { version } from '../../../package.json'
 
 export function Home() {
   const { theme } = useUnistyles()
-  const { update, send, games } = useWorker()
+  const { update, send, games, gamesLoaded } = useWorker()
   const { status } = update
   const applying = status === 'applying' || status === 'applied'
   const navigation = useNavigation<StackNavigationProp<GamesStackParamList, GamesRoutes.HOME>>()
@@ -40,6 +40,8 @@ export function Home() {
   const focused = useIsFocused()
   const finishedIds = useRef<Set<string> | null>(null)
   useEffect(() => {
+    // Games already finished when the list first arrives are the baseline, not new results
+    if (!gamesLoaded) return
     const finished = new Set(
       games
         .filter((game) => {
@@ -53,7 +55,7 @@ export function Home() {
     if (!previous || !focused) return
     const gameId = [...finished].find((id) => !previous.has(id))
     if (gameId) navigation.navigate(GamesRoutes.GAME_OVER, { gameId })
-  }, [games, focused, navigation])
+  }, [games, gamesLoaded, focused, navigation])
 
   const keyExtractor = useCallback(({ id }: WorkerGame) => id, [])
 
