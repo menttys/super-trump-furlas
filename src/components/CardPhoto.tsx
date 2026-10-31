@@ -1,54 +1,46 @@
 import type { ReactNode } from 'react'
-import { View } from 'react-native'
+import { Image, View } from 'react-native'
 import type { StyleProp, ViewStyle } from 'react-native'
 import { StyleSheet } from 'react-native-unistyles'
 
-import { Stripes } from './Stripes'
-
 type CardPhotoProps = {
-  // Show the person placeholder icon; off for cards too small to carry it
+  // Person placeholder photo; off renders plain stripes, for cards too small to carry the icon
   icon?: boolean
   style?: StyleProp<ViewStyle>
   children?: ReactNode
 }
 
-// The striped photo area shared by every card in the app
+// The photo area shared by every card in the app
 export function CardPhoto({ icon = true, style, children }: CardPhotoProps) {
   return (
     <View style={[styles.photo, style]}>
-      <Stripes />
-      {icon && (
-        <>
-          <View style={styles.head} />
-          <View style={styles.body} />
-        </>
-      )}
+      <Image
+        resizeMode='cover'
+        source={
+          icon
+            ? require('../../assets/png/illustrations/card-photo-placeholder.png')
+            : require('../../assets/png/illustrations/card-stripes.png')
+        }
+        style={styles.image}
+      />
       {children}
     </View>
   )
 }
 
-const styles = StyleSheet.create((theme) => ({
+const styles = StyleSheet.create(() => ({
   photo: {
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden'
   },
-  head: {
-    width: 26,
-    height: 26,
-    borderWidth: theme.borderWidths.lg,
-    borderColor: theme.colors.placeholderIcon,
-    borderRadius: theme.radii.pill
-  },
-  body: {
-    width: 50,
-    height: 22,
-    marginTop: 6,
-    borderWidth: theme.borderWidths.lg,
-    borderBottomWidth: 0,
-    borderColor: theme.colors.placeholderIcon,
-    borderTopLeftRadius: 25,
-    borderTopRightRadius: 25
+  image: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: '100%',
+    height: '100%'
   }
 }))

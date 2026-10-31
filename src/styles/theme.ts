@@ -47,8 +47,6 @@ export const theme = {
 
     // Photo placeholder while a card's image is loading
     placeholder: '#2A2650',
-    placeholderStripe: '#312C5C',
-    placeholderIcon: '#7E78AE',
 
     // Sync states
     syncSavedHere: '#B0ACCC',

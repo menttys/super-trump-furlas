@@ -3,7 +3,15 @@ import type { NavigationProp, RouteProp } from '@react-navigation/native'
 import { LinearGradient } from 'expo-linear-gradient'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Animated, Easing, Pressable, ScrollView, Text, View } from 'react-native'
+import {
+  Animated,
+  Easing,
+  Pressable,
+  ScrollView,
+  Text,
+  useWindowDimensions,
+  View
+} from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { CardPhoto } from '@/components/CardPhoto'
@@ -12,8 +20,12 @@ import { GamesRoutes } from '@/navigation/routes'
 import { GamesStackParamList } from '@/navigation/types/navigation'
 import { toPlayState } from '@/utils/play'
 
+// The picked card is a share of the screen height; shorter screens scroll
+const CARD_HEIGHT_RATIO = 0.3
+
 export function Play() {
   const { theme } = useUnistyles()
+  const { height: windowHeight } = useWindowDimensions()
   const navigation = useNavigation<NavigationProp<GamesStackParamList>>()
   const { params } = useRoute<RouteProp<GamesStackParamList, GamesRoutes.PLAY>>()
   const { games, send, error } = useWorker()
@@ -33,6 +45,7 @@ export function Play() {
   // finished when the game was opened were revealed before, so they are skipped.
   const completed = play?.results.length
   const revealed = useRef<number | null>(null)
+
   useEffect(() => {
     if (completed === undefined) return
     const seen = revealed.current
@@ -41,7 +54,6 @@ export function Play() {
     navigation.navigate(GamesRoutes.REVEAL, { gameId: params.gameId, round: completed })
   }, [completed, navigation, params.gameId])
 
-  // A picked card's values fly from its hand slot to the big card
   const cardRefs = useRef(new Map<string, View>())
   const previewRef = useRef<View>(null)
   const progress = useRef(new Animated.Value(0)).current
@@ -124,6 +136,7 @@ export function Play() {
     : play.opponentPicked
       ? `${opponentName} has chosen`
       : `${opponentName} is choosing…`
+
   const statusDetail = play.locked
     ? 'Your picks are sealed for this round.'
     : play.opponentPicked
@@ -138,104 +151,105 @@ export function Play() {
       style={styles.container}
     >
       <StatusBar style='light' />
-      <View style={styles.header}>
-        <Text style={styles.round}>
-          Round {play.round} <Text style={styles.roundOf}>of {play.hand.length}</Text>
-        </Text>
-        <Text style={styles.score}>
-          You{' '}
-          <Text style={styles.points}>
-            {play.myScore} – {play.opponentScore}
-          </Text>{' '}
-          {play.opponent ?? ''}
-        </Text>
-      </View>
-
-      <View style={styles.status}>
-        <CardPhoto icon={false} style={styles.statusThumb} />
-        <View style={styles.statusText}>
-          <Text style={styles.statusTitle}>{status}</Text>
-          <Text style={styles.statusDetail}>{statusDetail}</Text>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <View style={styles.header}>
+          <Text style={styles.round}>
+            Round {play.round} <Text style={styles.roundOf}>of {play.hand.length}</Text>
+          </Text>
+          <Text style={styles.score}>
+            You{' '}
+            <Text style={styles.points}>
+              {play.myScore} – {play.opponentScore}
+            </Text>{' '}
+            {play.opponent ?? ''}
+          </Text>
         </View>
-      </View>
 
-      <View style={styles.preview}>
-        <View ref={previewRef} style={styles.selectedCard(!!selected)}>
-          <CardPhoto style={styles.photo} />
-          <View style={styles.cardFooter}>
-            <View style={styles.cardInfo}>
-              <Text style={styles.overall}>OVERALL</Text>
-              <Text numberOfLines={1} style={styles.cardName}>
-                {selected ? (arrived ? selected.name : '') : 'Pick a card'}
-              </Text>
-            </View>
-            <Text style={styles.cardPoints}>
-              {selected ? (arrived ? selected.points : '') : '–'}
-            </Text>
+        <View style={styles.status}>
+          <View style={styles.statusText}>
+            <Text style={styles.statusTitle}>{status}</Text>
+            <Text style={styles.statusDetail}>{statusDetail}</Text>
           </View>
         </View>
-      </View>
 
-      <View style={styles.bottom}>
-        <Text style={styles.handLabel}>Your hand · used cards are greyed out</Text>
-        {play.hand.length === 0 ? (
-          <Text style={styles.muted}>You have no cards in this game yet</Text>
-        ) : (
-          <View style={styles.hand}>
-            {play.hand.map((card) => {
-              const usedRound = play.usedRounds.get(card.id)
-              const used = usedRound !== undefined
-              return (
-                <Pressable
-                  disabled={used || play.locked}
-                  key={card.id}
-                  onPress={() => pick(card)}
-                  ref={(node) => {
-                    if (node) cardRefs.current.set(card.id, node)
-                    else cardRefs.current.delete(card.id)
-                  }}
-                  style={styles.handCard(card.id === selectedId, used)}
-                >
-                  <CardPhoto icon={false} style={StyleSheet.absoluteFill} />
-                  {card.id === selectedId ? null : (
-                    <>
+        <View style={styles.preview}>
+          <View
+            ref={previewRef}
+            style={styles.selectedCard(!!selected, windowHeight * CARD_HEIGHT_RATIO)}
+          >
+            <CardPhoto style={styles.photo} />
+            <View style={styles.cardFooter}>
+              <View style={styles.cardInfo}>
+                <Text style={styles.overall}>OVERALL</Text>
+                <Text numberOfLines={1} style={styles.cardName}>
+                  {selected ? (arrived ? selected.name : '') : 'Pick a card'}
+                </Text>
+              </View>
+              <Text style={styles.cardPoints}>
+                {selected ? (arrived ? selected.points : '') : '–'}
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        <View style={styles.bottom}>
+          <Text style={styles.handLabel}>Your hand · used cards are greyed out</Text>
+          {play.hand.length === 0 ? (
+            <Text style={styles.muted}>You have no cards in this game yet</Text>
+          ) : (
+            <View style={styles.hand}>
+              {play.hand.map((card) => {
+                const usedRound = play.usedRounds.get(card.id)
+                const used = usedRound !== undefined
+                return (
+                  <Pressable
+                    disabled={used || play.locked}
+                    key={card.id}
+                    onPress={() => pick(card)}
+                    ref={(node) => {
+                      if (node) cardRefs.current.set(card.id, node)
+                      else cardRefs.current.delete(card.id)
+                    }}
+                    style={styles.handCard(card.id === selectedId, used)}
+                  >
+                    <CardPhoto icon={false} style={styles.handPhoto} />
+                    <View style={styles.handFooter}>
                       <Text numberOfLines={1} style={styles.handName(used)}>
                         {card.name}
                       </Text>
                       <Text style={styles.handPoints(used)}>
                         {used ? `R${usedRound}` : card.points}
                       </Text>
-                    </>
-                  )}
-                </Pressable>
-              )
-            })}
-          </View>
-        )}
+                    </View>
+                  </Pressable>
+                )
+              })}
+            </View>
+          )}
 
-        {error?.action === 'add' || error?.action === 'remove' ? (
-          <Text style={styles.error}>{error.message}</Text>
-        ) : null}
+          {error?.action === 'add' || error?.action === 'remove' ? (
+            <Text style={styles.error}>{error.message}</Text>
+          ) : null}
 
-        {confirmed && waitingForOpponent ? (
-          <Pressable onPress={unselect} style={styles.secondary}>
-            <Text style={styles.secondaryText}>Waiting for {opponentName} · Change pick</Text>
-          </Pressable>
-        ) : (
-          <Pressable
-            disabled={!selected || play.locked || confirmed}
-            onPress={ready}
-            style={({ pressed }) =>
-              styles.button(pressed, !!selected && !play.locked && !confirmed)
-            }
-          >
-            <Text style={styles.buttonText(!!selected && !play.locked && !confirmed)}>
-              {play.locked ? 'Locked in' : 'Ready'}
-            </Text>
-          </Pressable>
-        )}
-      </View>
-
+          {confirmed && waitingForOpponent ? (
+            <Pressable onPress={unselect} style={styles.secondary}>
+              <Text style={styles.secondaryText}>Waiting for {opponentName} · Change pick</Text>
+            </Pressable>
+          ) : (
+            <Pressable
+              disabled={!selected || play.locked || confirmed}
+              onPress={ready}
+              style={({ pressed }) =>
+                styles.button(pressed, !!selected && !play.locked && !confirmed)
+              }
+            >
+              <Text style={styles.buttonText(!!selected && !play.locked && !confirmed)}>
+                {play.locked ? 'Locked in' : 'Ready'}
+              </Text>
+            </Pressable>
+          )}
+        </View>
+      </ScrollView>
       {flight ? (
         <Animated.View
           pointerEvents='none'
@@ -283,7 +297,10 @@ export function Play() {
 
 const styles = StyleSheet.create((theme, rt) => ({
   container: {
-    flex: 1,
+    flex: 1
+  },
+  content: {
+    flexGrow: 1,
     gap: theme.spacing.lg,
     paddingHorizontal: theme.spacing.md,
     paddingTop: rt.insets.top + theme.spacing.md,
@@ -349,24 +366,19 @@ const styles = StyleSheet.create((theme, rt) => ({
   },
   statusTitle: {
     color: theme.colors.text,
-    fontSize: theme.fontSizes.md,
+    fontSize: theme.fontSizes.sm,
     fontWeight: theme.fontWeights.bold
   },
   statusDetail: {
     color: theme.colors.textMuted,
-    fontSize: theme.fontSizes.sm
+    fontSize: theme.fontSizes.xs
   },
-  // The card shrinks to the space left between the status box and the hand, never overlapping
   preview: {
-    flex: 1,
-    minHeight: 0,
-    alignItems: 'center',
-    paddingVertical: theme.spacing.xs
+    alignItems: 'center'
   },
-  selectedCard: (active: boolean) => ({
-    height: '100%',
+  selectedCard: (active: boolean, height: number) => ({
+    height,
     aspectRatio: 0.77,
-    maxWidth: 222,
     overflow: 'hidden',
     borderWidth: theme.borderWidths.md,
     borderColor: active ? theme.colors.points : theme.colors.border,
@@ -417,15 +429,20 @@ const styles = StyleSheet.create((theme, rt) => ({
   handCard: (selected: boolean, used: boolean) => ({
     flex: 1,
     aspectRatio: 0.75,
-    alignItems: 'center',
-    justifyContent: 'flex-end',
     overflow: 'hidden',
-    paddingBottom: 6,
     borderWidth: selected ? theme.borderWidths.md : theme.borderWidths.sm,
     borderColor: selected ? theme.colors.points : theme.colors.border,
     borderRadius: theme.radii.md,
     opacity: used ? 0.5 : 1
   }),
+  handPhoto: {
+    flex: 1
+  },
+  handFooter: {
+    alignItems: 'center',
+    paddingVertical: 4,
+    backgroundColor: theme.colors.surfaceInset
+  },
   handName: (used: boolean) => ({
     color: used ? theme.colors.textMuted : theme.colors.text,
     fontSize: theme.fontSizes.xs,
