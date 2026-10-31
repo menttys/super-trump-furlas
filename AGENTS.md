@@ -11,8 +11,8 @@ Stack: Expo SDK 55 (React Native 0.83, React 19, TypeScript), `react-native-bare
 (Bare worklet), `pear-mobile` (dual export: RN side starts the worklet, Bare side owns
 the updater), `pear-runtime-react-native` (Expo config plugin + Metro config only),
 `hello-pear-worker` (the worker body), `framed-stream` + `b4a` for IPC, prettier +
-lunte. CI lints and runs `npm test` (format check + lint) on pushes to `main` and PRs
-targeting `main`; there are no unit tests. [README](README.md) is the human
+lunte. CI lints and runs `npm test` (format check + lint + jest) on pushes to `main` and PRs
+targeting `main`; unit tests (jest-expo + React Native Testing Library) live in `__tests__/` folders beside the code. [README](README.md) is the human
 build/deployment manual.
 
 Key fact: **the updater never runs in React Native, and applying an update is not what

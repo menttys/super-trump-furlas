@@ -1,0 +1,173 @@
+import { beforeEach, describe, expect, it, jest } from '@jest/globals'
+import React from 'react'
+import { act, render } from '@testing-library/react-native'
+import { reloadAppAsync } from 'expo-modules-core'
+import PearRuntime from 'pear-mobile'
+import FramedStream from 'framed-stream'
+
+import { useWorker, WorkerProvider } from '../useWorker'
+
+jest.mock('expo-modules-core', () => ({ reloadAppAsync: jest.fn() }))
+jest.mock('pear-mobile', () => ({ __esModule: true, default: { run: jest.fn(() => 'ipc') } }))
+jest.mock('b4a', () => ({ toString: (data: unknown) => String(data) }))
+jest.mock('../../worker.bundle.js', () => 'bundle-contents', { virtual: true })
+jest.mock('../../../package.json', () => ({
+  version: '1.2.3',
+  upgrade: 'pear://upgrade',
+  name: 'pkg-name',
+  productName: 'Product'
+}))
+jest.mock('framed-stream', () => {
+  const { EventEmitter } = require('events')
+  return {
+    __esModule: true,
+    default: jest.fn().mockImplementation(() => {
+      const pipe = new EventEmitter()
+      pipe.write = jest.fn()
+      pipe.destroy = jest.fn()
+      return pipe
+    })
+  }
+})
+
+const initialState = useWorker.getState()
+
+// The pipe is cached on globalThis, so the first mount creates the only FramedStream
+const mount = () => render(<WorkerProvider>{null}</WorkerProvider>)
+const getPipe = () => (globalThis as any).__workerPipe.pipe
+const emit = (message: unknown) =>
+  act(async () => void getPipe().emit('data', JSON.stringify(message)))
+
+beforeEach(() => {
+  delete (globalThis as any).__workerPipe
+  useWorker.setState(initialState, true)
+})
+
+describe('send without a running worker', () => {
+  it('sets an error for a regular request', async () => {
+    useWorker.getState().send({ type: 'remove', gameId: 'g', key: 'k' })
+    expect(useWorker.getState().error).toEqual({
+      action: 'remove',
+      message: 'Worker is not running'
+    })
+  })
+
+  it('fails the update for applyUpdate', async () => {
+    useWorker.getState().send({ type: 'applyUpdate' })
+    expect(useWorker.getState().update).toEqual({
+      status: 'failed',
+      message: 'Worker is not running'
+    })
+  })
+})
+
+describe('WorkerProvider', () => {
+  it('starts the Bare worklet once with the package identity', async () => {
+    await mount()
+    expect(PearRuntime.run).toHaveBeenCalledWith('/worker.bundle', 'bundle-contents', [
+      'false',
+      '1.2.3',
+      'pear://upgrade',
+      'Product'
+    ])
+    expect(FramedStream).toHaveBeenCalledWith('ipc')
+  })
+
+  it('reuses the pipe stored on globalThis', async () => {
+    await (await mount()).unmount()
+    await mount()
+    expect(PearRuntime.run).toHaveBeenCalledTimes(1)
+  })
+
+  it('writes requests to the pipe as JSON', async () => {
+    await mount()
+    const request = { type: 'join', invite: 'abc', playerName: 'Ana' } as const
+    useWorker.getState().send(request)
+    expect(getPipe().write).toHaveBeenCalledWith(JSON.stringify(request))
+  })
+
+  it('marks the update as applying on applyUpdate', async () => {
+    await mount()
+    await act(async () => useWorker.getState().send({ type: 'applyUpdate' }))
+    expect(useWorker.getState().update.status).toBe('applying')
+  })
+
+  it('detaches listeners and stops sending on unmount', async () => {
+    const { unmount } = await mount()
+    const pipe = getPipe()
+    await unmount()
+    expect(pipe.listenerCount('data')).toBe(0)
+    expect(pipe.listenerCount('error')).toBe(0)
+    useWorker.getState().send({ type: 'remove', gameId: 'g', key: 'k' })
+    expect(pipe.write).not.toHaveBeenCalled()
+    expect(useWorker.getState().error?.message).toBe('Worker is not running')
+  })
+})
+
+describe('incoming messages', () => {
+  beforeEach(async () => {
+    await mount()
+  })
+
+  it('stores games', async () => {
+    const games = [{ id: 'g1', writerKey: 'w', writable: true, entries: [] }]
+    await emit({ type: 'games', games })
+    expect(useWorker.getState().games).toEqual(games)
+  })
+
+  it('tracks joining', async () => {
+    await emit({ type: 'joining', active: true })
+    expect(useWorker.getState().joining).toBe(true)
+  })
+
+  it('stores files by game and key', async () => {
+    await emit({ type: 'file', gameId: 'g1', key: 'card', data: 'base64' })
+    expect(useWorker.getState().files).toEqual({ 'g1/card': 'base64' })
+  })
+
+  it('stores invite and game id by ref', async () => {
+    await emit({ type: 'gameCreated', ref: 'r1', invite: 'inv', id: 'g1' })
+    expect(useWorker.getState().invites).toEqual({ r1: 'inv' })
+    expect(useWorker.getState().gameIds).toEqual({ r1: 'g1' })
+  })
+
+  it('stores worker errors', async () => {
+    await emit({ type: 'error', action: 'join', message: 'bad invite' })
+    expect(useWorker.getState().error).toEqual({ action: 'join', message: 'bad invite' })
+  })
+
+  it('stores update status without reloading', async () => {
+    await emit({ type: 'update', status: 'updating', message: 'downloading' })
+    expect(useWorker.getState().update).toEqual({ status: 'updating', message: 'downloading' })
+    expect(reloadAppAsync).not.toHaveBeenCalled()
+  })
+
+  it('reloads the app once an update is applied', async () => {
+    ;(reloadAppAsync as jest.Mock).mockResolvedValue(undefined)
+    await emit({ type: 'update', status: 'applied' })
+    expect(reloadAppAsync).toHaveBeenCalledWith('Pear update applied')
+  })
+
+  it('marks the update failed when the reload rejects', async () => {
+    ;(reloadAppAsync as jest.Mock).mockRejectedValue(new Error('boom'))
+    await emit({ type: 'update', status: 'applied' })
+    await act(async () => {})
+    expect(useWorker.getState().update).toEqual({
+      status: 'failed',
+      message: 'Reload failed: boom'
+    })
+  })
+
+  it('reports unreadable messages', async () => {
+    await act(async () => getPipe().emit('data', 'not json'))
+    expect(useWorker.getState().error).toEqual({
+      action: 'parse',
+      message: 'Unreadable message from worker'
+    })
+  })
+
+  it('reports pipe errors', async () => {
+    await act(async () => getPipe().emit('error', new Error('pipe broke')))
+    expect(useWorker.getState().error).toEqual({ action: 'pipe', message: 'pipe broke' })
+  })
+})
