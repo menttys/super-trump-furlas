@@ -40,6 +40,23 @@ type WorkerState = {
 
 const WorkerContext = createContext<WorkerState | null>(null)
 
+// The worklet owns the Corestore directories and holds their file locks, and it cannot be
+// stopped from JS. Starting a second one (Fast Refresh remounts the provider) fails with
+// "File descriptor could not be locked", so one pipe is shared for the life of the JS runtime
+let sharedPipe: FramedStream | null = null
+
+function getPipe() {
+  if (sharedPipe) return sharedPipe
+  const IPC = PearRuntime.run('/worker.bundle', bundle, [
+    (!__DEV__).toString(),
+    version,
+    upgrade,
+    productName ?? name
+  ])
+  sharedPipe = new FramedStream(IPC)
+  return sharedPipe
+}
+
 export function WorkerProvider({ children }: { children: ReactNode }) {
   const pipeRef = useRef<FramedStream | null>(null)
   const [session, setSession] = useState<Session>({ status: 'loading' })
@@ -50,16 +67,10 @@ export function WorkerProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<WorkerState['error']>(null)
 
   useEffect(() => {
-    const IPC = PearRuntime.run('/worker.bundle', bundle, [
-      (!__DEV__).toString(),
-      version,
-      upgrade,
-      productName ?? name
-    ])
-    const pipe = new FramedStream(IPC)
+    const pipe = getPipe()
     pipeRef.current = pipe
 
-    pipe.on('data', (data) => {
+    const onData = (data: Uint8Array) => {
       let message
       try {
         message = JSON.parse(b4a.toString(data))
@@ -95,13 +106,16 @@ export function WorkerProvider({ children }: { children: ReactNode }) {
           }
           break
       }
-    })
+    }
+    const onError = (err: Error) => setError({ action: 'pipe', message: err.message })
 
-    pipe.on('error', (err) => setError({ action: 'pipe', message: err.message }))
+    pipe.on('data', onData)
+    pipe.on('error', onError)
 
     return () => {
       pipeRef.current = null
-      pipe.destroy()
+      pipe.off('data', onData)
+      pipe.off('error', onError)
     }
   }, [])
 
