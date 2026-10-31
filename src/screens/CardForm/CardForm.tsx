@@ -1,24 +1,41 @@
-import { useNavigation } from '@react-navigation/native'
+import { useNavigation, useRoute } from '@react-navigation/native'
+import type { RouteProp } from '@react-navigation/native'
 import { useState } from 'react'
 import { KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
-import { DECK_SIZE, MAX_POINTS, useGames } from '@/hooks/useGames'
+import { DECK_SIZE, MAX_POINTS } from '@/hooks/useGames'
+import { useWorker } from '@/hooks/useWorker'
+import { RootRoutes } from '@/navigation/routes'
+import { RootStackParamList } from '@/navigation/types/navigation'
+import { cardKey, toDeck } from '@/utils/deck'
 
 export function CardForm() {
   const { theme } = useUnistyles()
   const navigation = useNavigation()
-  const { draftCards, addCard } = useGames()
+  const { params } = useRoute<RouteProp<RootStackParamList, RootRoutes.CARD_FORM>>()
+  const { games, send } = useWorker()
   const [name, setName] = useState('')
   const [points, setPoints] = useState('')
 
   const value = Number(points)
   const validPoints = points !== '' && Number.isInteger(value) && value >= 0 && value <= MAX_POINTS
-  const canAdd = name.trim().length > 0 && validPoints
+
+  const game = games.find(({ id }) => id === params.gameId)
+  const deck = game ? toDeck(game.entries) : []
+  // The other player can add the last card while this sheet is open
+  const full = deck.length >= DECK_SIZE
+  const canAdd = !!game?.writable && !full && name.trim().length > 0 && validPoints
 
   const add = () => {
-    if (!canAdd) return
-    addCard({ name: name.trim(), points: value })
+    if (!game || !canAdd) return
+    const id = `${Date.now()}-${game.writerKey.slice(0, 8)}`
+    send({
+      type: 'add',
+      gameId: game.id,
+      key: cardKey(id),
+      value: JSON.stringify({ id, name: name.trim(), points: value, author: game.writerKey })
+    })
     navigation.goBack()
   }
 
@@ -33,9 +50,15 @@ export function CardForm() {
         <View style={styles.header}>
           <Text style={styles.title}>New card</Text>
           <Text style={styles.step}>
-            Card {draftCards.length + 1} of {DECK_SIZE}
+            {full ? `${DECK_SIZE} of ${DECK_SIZE}` : `Card ${deck.length + 1} of ${DECK_SIZE}`}
           </Text>
         </View>
+
+        {full && (
+          <Text style={styles.full}>
+            The deck is full: your opponent added the last card. Close this to see the deck.
+          </Text>
+        )}
 
         <View style={styles.photo}>
           <Text style={styles.photoTitle}>Photo placeholder</Text>
@@ -62,7 +85,10 @@ export function CardForm() {
               onChangeText={(text) => setPoints(text.replace(/[^0-9]/g, ''))}
               placeholder={`0–${MAX_POINTS}`}
               placeholderTextColor={theme.colors.textMuted}
-              style={[styles.input(points.length === 0), styles.pointsInput(points !== '' && !validPoints)]}
+              style={[
+                styles.input(points.length === 0),
+                styles.pointsInput(points !== '' && !validPoints)
+              ]}
               value={points}
             />
           </View>
@@ -133,6 +159,14 @@ const styles = StyleSheet.create((theme, rt) => ({
     borderColor: theme.colors.borderStrong,
     borderRadius: theme.radii.xl,
     backgroundColor: theme.colors.placeholder
+  },
+  full: {
+    padding: theme.spacing.xs,
+    borderRadius: theme.radii.lg,
+    backgroundColor: theme.colors.surface,
+    color: theme.colors.primary,
+    fontSize: theme.fontSizes.sm,
+    fontWeight: theme.fontWeights.semibold
   },
   photoTitle: {
     color: theme.colors.text,

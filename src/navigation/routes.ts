@@ -18,8 +18,8 @@ export enum GamesRoutes {
 
 export enum NewGameRoutes {
   NEW_GAME_FORM = 'New game form',
-  CREATE_CARDS = 'Create cards',
-  INVITE = 'Invite'
+  INVITE = 'Invite',
+  CREATE_CARDS = 'Create cards'
 }
 
 export enum JoinGameRoutes {

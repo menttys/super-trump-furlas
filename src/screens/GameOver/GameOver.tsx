@@ -41,6 +41,8 @@ export function GameOver() {
       : myScore < opponentScore
         ? `You lose ${myScore}–${opponentScore}`
         : `A draw, ${myScore}–${opponentScore}`
+  const result = myScore > opponentScore ? 'win' : myScore < opponentScore ? 'loss' : 'draw'
+  const symbol = { win: '✓', loss: '✕', draw: '=' }[result]
   const opponentName = play.opponent ?? 'Opponent'
 
   return (
@@ -61,9 +63,9 @@ export function GameOver() {
       </View>
 
       <View style={styles.hero}>
-        <View style={styles.badge}>
+        <View style={styles.badge(result)}>
           <View style={styles.badgeRing}>
-            <Text style={styles.check}>✓</Text>
+            <Text style={styles.check}>{symbol}</Text>
           </View>
         </View>
         <Text style={styles.title}>{title}</Text>
@@ -126,14 +128,14 @@ const styles = StyleSheet.create((theme, rt) => ({
     alignItems: 'center',
     gap: theme.spacing.xs
   },
-  badge: {
+  badge: (result: 'win' | 'loss' | 'draw') => ({
     width: 64,
     height: 64,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: theme.radii.pill,
-    backgroundColor: theme.colors.points
-  },
+    backgroundColor: result === 'loss' ? theme.colors.loss : theme.colors.win
+  }),
   badgeRing: {
     width: 52,
     height: 52,
@@ -141,11 +143,11 @@ const styles = StyleSheet.create((theme, rt) => ({
     justifyContent: 'center',
     borderWidth: theme.borderWidths.md,
     borderStyle: 'dashed',
-    borderColor: theme.colors.onPoints,
+    borderColor: theme.colors.onResult,
     borderRadius: theme.radii.pill
   },
   check: {
-    color: theme.colors.onPoints,
+    color: theme.colors.onResult,
     fontSize: theme.fontSizes.lg,
     fontWeight: theme.fontWeights.bold
   },

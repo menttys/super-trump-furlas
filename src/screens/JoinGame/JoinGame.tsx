@@ -7,7 +7,7 @@ import { Pressable, ScrollView, Text, TextInput } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { useWorker } from '@/hooks/useWorker'
-import { GamesRoutes, RootRoutes, TabRoutes } from '@/navigation/routes'
+import { NewGameRoutes, RootRoutes, TabRoutes } from '@/navigation/routes'
 import { RootStackParamList } from '@/navigation/types/navigation'
 
 export function JoinGame() {
@@ -26,9 +26,9 @@ export function JoinGame() {
     if (!joined) return
     knownIds.current = null
     navigation.navigate(RootRoutes.TABS, {
-      screen: TabRoutes.HOME,
-      // initial: false keeps Home under Play, so finishing the game can return to it
-      params: { screen: GamesRoutes.PLAY, params: { gameId: joined.id }, initial: false }
+      screen: TabRoutes.NEW_GAME,
+      // The invited player adds cards to the shared deck before playing
+      params: { screen: NewGameRoutes.CREATE_CARDS, params: { gameId: joined.id } }
     })
   }, [games, navigation])
 

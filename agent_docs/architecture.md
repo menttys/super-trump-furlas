@@ -41,7 +41,7 @@ facts.
   failed join leaves its empty directory behind.
 - Vault records: `game` holds `{ name, host, hostWriterKey }` and `player:<writerKey>`
   holds `{ name }` for a guest. Comparing `hostWriterKey` with the local `writerKey` gives
-  the device's role; see `src/utils/gameCard.ts`. The host's cards live in `hand:<writerKey>` (`{ cards: [{ id, name, points }] }`) and each round's choice in `pick:<round>:<writerKey>` (`{ cardId }`); `src/utils/play.ts` derives round, score and locked state from them. A pick can be removed until both players have picked.
+  the device's role; see `src/utils/gameCard.ts`. Both players add to one shared deck, one `card:<id>` record per card (`{ id, name, points, author }`, `src/utils/deck.ts` keeps the first `DECK_SIZE` by id); older games kept it in the host's `hand:<writerKey>` (`{ cards: [...] }`), which is still read as a fallback and each round's choice in `pick:<round>:<writerKey>` (`{ cardId }`); `src/utils/play.ts` derives round, score and locked state from them. A pick can be removed until both players have picked.
 - **Roles and the confirm code.** A viewer joins through a `readOnly` invite: Autopass lists
   them in its writers list but never makes them a base writer, so `pass.writable` is false and
   they cannot add the `player:` record (their name comes from the writers list, set from the

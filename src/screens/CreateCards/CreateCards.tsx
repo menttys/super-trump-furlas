@@ -8,10 +8,14 @@ import { Pressable, ScrollView, Text, View } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { CardPhoto } from '@/components/CardPhoto'
-import { DECK_SIZE, useGames } from '@/hooks/useGames'
+import { CompromisedCard } from '@/components/CompromisedCard'
+import { ConfirmCodeCard } from '@/components/ConfirmCodeCard'
+import { DECK_SIZE } from '@/hooks/useGames'
 import { useWorker } from '@/hooks/useWorker'
-import { NewGameRoutes, RootRoutes } from '@/navigation/routes'
+import { GamesRoutes, NewGameRoutes, RootRoutes, TabRoutes } from '@/navigation/routes'
 import { NewGameStackParamList, RootStackParamList } from '@/navigation/types/navigation'
+import { cardKey, toDeck } from '@/utils/deck'
+import { toPlayState } from '@/utils/play'
 
 export function CreateCards() {
   const { theme } = useUnistyles()
@@ -23,25 +27,45 @@ export function CreateCards() {
       >
     >()
   const { params } = useRoute<RouteProp<NewGameStackParamList, NewGameRoutes.CREATE_CARDS>>()
-  const { draftCards, removeCard, clearDraft } = useGames()
-  const { send } = useWorker()
+  const { games, send } = useWorker()
 
-  const count = draftCards.length
+  const game = games.find(({ id }) => id === params.gameId)
+  const deck = game ? toDeck(game.entries) : []
+  const play = game ? toPlayState(game) : null
+  const gameName = play?.name ?? 'Your game'
+  const opponentName = play?.opponent ?? 'the host'
+  const count = deck.length
   const remaining = DECK_SIZE - count
   const complete = remaining === 0
+  // A guest checks the code against the host before adding cards, the same one the host sees
+  const hostCheck =
+    game && game.hostKey !== game.writerKey
+      ? game.players.find(({ writerKey, confirmed }) => writerKey === game.writerKey && !confirmed)
+      : undefined
+  const canAdd = !!game?.writable && !complete && !hostCheck && !game?.compromised
+
+  const leave = () => {
+    if (!game) return
+    send({ type: 'leaveGame', gameId: game.id })
+    navigation.navigate(RootRoutes.TABS, {
+      screen: TabRoutes.HOME,
+      params: { screen: GamesRoutes.HOME }
+    })
+  }
+
+  // Both players fill the same deck, so only the cards you added can be removed
+  const removeCard = (id: string, author: string) => {
+    if (!game || author !== game.writerKey) return
+    send({ type: 'remove', gameId: game.id, key: cardKey(id) })
+  }
 
   const start = () => {
-    if (!complete) return
-    const ref = `${Date.now()}`
-    send({
-      type: 'createGame',
-      ref,
-      name: params.gameName,
-      playerName: params.playerName,
-      cards: draftCards
+    if (!complete || hostCheck || game?.compromised) return
+    navigation.navigate(RootRoutes.TABS, {
+      screen: TabRoutes.HOME,
+      // initial: false keeps Home under Play, so finishing the game can return to it
+      params: { screen: GamesRoutes.PLAY, params: { gameId: params.gameId }, initial: false }
     })
-    clearDraft()
-    navigation.navigate(NewGameRoutes.INVITE, { ...params, ref })
   }
 
   return (
@@ -56,7 +80,23 @@ export function CreateCards() {
         <Text style={styles.backText}>‹ Back</Text>
       </Pressable>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.title}>{params.gameName}</Text>
+        <Text style={styles.title}>{gameName}</Text>
+        {game?.compromised ? (
+          <CompromisedCard onLeave={leave} />
+        ) : hostCheck ? (
+          <ConfirmCodeCard
+            code={hostCheck.code}
+            name={opponentName}
+            onMatch={() =>
+              send({ type: 'confirmPlayer', gameId: params.gameId, writerKey: hostCheck.writerKey })
+            }
+            onMismatch={() =>
+              send({ type: 'rejectPlayer', gameId: params.gameId, writerKey: hostCheck.writerKey })
+            }
+            subtitle='Name chosen by them, not verified'
+            title='Check the code with the host'
+          />
+        ) : null}
         <Text style={styles.count}>
           <Text style={styles.countStrong}>{count}</Text> of {DECK_SIZE} cards
         </Text>
@@ -67,8 +107,12 @@ export function CreateCards() {
         </View>
 
         <View style={styles.grid}>
-          {draftCards.map((card) => (
-            <Pressable key={card.id} onLongPress={() => removeCard(card.id)} style={styles.card}>
+          {deck.map((card) => (
+            <Pressable
+              key={card.id}
+              onLongPress={() => removeCard(card.id, card.author)}
+              style={styles.card}
+            >
               <CardPhoto style={styles.photo}>
                 <View style={styles.points}>
                   <Text style={styles.pointsText}>{card.points}</Text>
@@ -79,9 +123,9 @@ export function CreateCards() {
               </Text>
             </Pressable>
           ))}
-          {!complete && (
+          {canAdd && (
             <Pressable
-              onPress={() => navigation.navigate(RootRoutes.CARD_FORM)}
+              onPress={() => navigation.navigate(RootRoutes.CARD_FORM, { gameId: params.gameId })}
               style={[styles.card, styles.add]}
             >
               <Text style={styles.addPlus}>+</Text>
@@ -89,7 +133,7 @@ export function CreateCards() {
             </Pressable>
           )}
         </View>
-        {count > 0 && <Text style={styles.hint}>Long-press a card to remove it</Text>}
+        {count > 0 && <Text style={styles.hint}>Long-press one of your cards to remove it</Text>}
       </ScrollView>
       <View style={styles.footer}>
         <Pressable
@@ -100,7 +144,7 @@ export function CreateCards() {
           <Text style={styles.buttonText(complete)}>
             {complete
               ? 'Start game'
-              : `Add ${remaining} more card${remaining === 1 ? '' : 's'} to start`}
+              : `${remaining} more card${remaining === 1 ? '' : 's'} needed to start`}
           </Text>
         </Pressable>
       </View>

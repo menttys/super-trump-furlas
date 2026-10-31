@@ -57,12 +57,11 @@ export function Invite() {
     setTimeout(() => setCopied(false), 2000)
   }
 
-  const goToGame = () => {
+  const addCards = () => {
     if (!gameId) return
     navigation.navigate(RootRoutes.TABS, {
-      screen: TabRoutes.HOME,
-      // initial: false keeps Home under Play, so finishing the game can return to it
-      params: { screen: GamesRoutes.PLAY, params: { gameId }, initial: false }
+      screen: TabRoutes.NEW_GAME,
+      params: { screen: NewGameRoutes.CREATE_CARDS, params: { gameId } }
     })
   }
 
@@ -136,14 +135,14 @@ export function Invite() {
 
         <Pressable
           disabled={!gameId}
-          onPress={goToGame}
+          onPress={addCards}
           style={({ pressed }) => [
             styles.primary(pressed),
             styles.footer,
             !gameId && styles.disabled
           ]}
         >
-          <Text style={styles.primaryText}>Go to the game</Text>
+          <Text style={styles.primaryText}>Add cards</Text>
         </Pressable>
       </ScrollView>
     </LinearGradient>

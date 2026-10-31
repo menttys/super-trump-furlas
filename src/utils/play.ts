@@ -1,4 +1,5 @@
 import type { Entry, HandCard, WorkerGame } from '@/hooks/useWorker'
+import { toDeck } from '@/utils/deck'
 
 const GAME_KEY = 'game'
 const PLAYER_PREFIX = 'player:'
@@ -48,13 +49,16 @@ export function toPlayState({ writerKey, entries }: WorkerGame): PlayState {
   )
   const isHost = meta?.hostWriterKey === writerKey
   const guest = parse<{ name: string }>(entries.find(({ key }) => key.startsWith(PLAYER_PREFIX)))
-  // A guest has no cards of their own, so they play the deck the game was created with
+  // Both players add to one shared deck; games made before that kept the deck in a host hand
+  const deck = toDeck(entries)
   const handEntry =
     entries.find(({ key }) => key === `${HAND_PREFIX}${writerKey}`) ??
     entries.find(({ key }) => key.startsWith(HAND_PREFIX))
-  const hand = (parse<{ cards: HandCard[] }>(handEntry)?.cards ?? []).filter(
-    (card) => card && typeof card.id === 'string' && typeof card.points === 'number'
-  )
+  const hand = deck.length
+    ? deck
+    : (parse<{ cards: HandCard[] }>(handEntry)?.cards ?? []).filter(
+        (card) => card && typeof card.id === 'string' && typeof card.points === 'number'
+      )
 
   // picks[round] = { writerKey: cardId }
   const picks = new Map<number, Map<string, string>>()
@@ -76,12 +80,13 @@ export function toPlayState({ writerKey, entries }: WorkerGame): PlayState {
   const results: RoundResult[] = []
   // Every hand is searched, mine included: the guest plays the host's deck, so the host
   // has to find the guest's cards in their own hand
-  const opponentCards = new Map(
-    entries
+  const opponentCards = new Map([
+    ...deck.map((c) => [c.id, c] as const),
+    ...entries
       .filter(({ key }) => key.startsWith(HAND_PREFIX))
       .flatMap((entry) => parse<{ cards: HandCard[] }>(entry)?.cards ?? [])
-      .map((c) => [c.id, c])
-  )
+      .map((c) => [c.id, c] as const)
+  ])
   while (picks.get(round)?.size === 2) {
     const byWriter = picks.get(round)!
     const mine = byWriter.get(writerKey)

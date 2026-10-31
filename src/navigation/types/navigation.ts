@@ -4,13 +4,13 @@ import { GamesRoutes, JoinGameRoutes, NewGameRoutes, RootRoutes, TabRoutes } fro
 
 export type RootStackParamList = {
   [RootRoutes.TABS]: NavigatorScreenParams<TabParamList> | undefined
-  [RootRoutes.CARD_FORM]: undefined
+  [RootRoutes.CARD_FORM]: { gameId: string }
   [RootRoutes.JOIN_GAME]: undefined
 }
 
 export type TabParamList = {
   [TabRoutes.HOME]: NavigatorScreenParams<GamesStackParamList> | undefined
-  [TabRoutes.NEW_GAME]: undefined
+  [TabRoutes.NEW_GAME]: NavigatorScreenParams<NewGameStackParamList> | undefined
 }
 
 export type GamesStackParamList = {
@@ -22,7 +22,7 @@ export type GamesStackParamList = {
 
 export type NewGameStackParamList = {
   [NewGameRoutes.NEW_GAME_FORM]: undefined
-  [NewGameRoutes.CREATE_CARDS]: { gameName: string; playerName: string }
+  [NewGameRoutes.CREATE_CARDS]: { gameId: string }
   [NewGameRoutes.INVITE]: { gameName: string; playerName: string; ref: string }
 }
 
