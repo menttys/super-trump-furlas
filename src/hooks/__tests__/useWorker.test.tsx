@@ -171,3 +171,76 @@ describe('incoming messages', () => {
     expect(useWorker.getState().error).toEqual({ action: 'pipe', message: 'pipe broke' })
   })
 })
+
+describe('tracked requests', () => {
+  const request = { type: 'add', ref: 'r1', gameId: 'g', key: 'k', value: 'v' } as const
+
+  it('fails right away without a running worker, so nothing waits forever', () => {
+    useWorker.getState().send(request)
+    expect(useWorker.getState().results.r1).toEqual({
+      status: 'error',
+      action: 'add',
+      message: 'Worker is not running'
+    })
+    expect(useWorker.getState().error).toBeNull()
+  })
+
+  describe('with a worker', () => {
+    beforeEach(async () => {
+      await mount()
+      await act(() => Promise.resolve(useWorker.getState().send(request)))
+    })
+
+    it('goes from pending to done with a toast', async () => {
+      expect(useWorker.getState().results.r1.status).toBe('pending')
+      await emit({ type: 'done', ref: 'r1', action: 'add' })
+      expect(useWorker.getState().results.r1.status).toBe('done')
+      expect(useWorker.getState().toast).toMatchObject({ kind: 'success', message: 'Card added' })
+    })
+
+    it('keeps a tracked failure out of the shared error', async () => {
+      await emit({ type: 'error', ref: 'r1', action: 'add', message: 'boom' })
+      expect(useWorker.getState().results.r1).toMatchObject({ status: 'error', message: 'boom' })
+      expect(useWorker.getState().toast).toMatchObject({
+        kind: 'error',
+        message: 'Could not add card'
+      })
+      expect(useWorker.getState().error).toBeNull()
+    })
+
+    it('fails what is pending when the pipe breaks', async () => {
+      await act(() => Promise.resolve(void getPipe().emit('error', new Error('pipe broke'))))
+      expect(useWorker.getState().results.r1).toMatchObject({
+        status: 'error',
+        message: 'pipe broke'
+      })
+    })
+  })
+
+  it('leaves a request without a ref untracked', async () => {
+    await mount()
+    await act(() =>
+      Promise.resolve(useWorker.getState().send({ type: 'remove', gameId: 'g', key: 'k' }))
+    )
+    expect(useWorker.getState().results).toEqual({})
+    await emit({ type: 'error', action: 'remove', message: 'boom' })
+    expect(useWorker.getState().error).toEqual({ action: 'remove', message: 'boom' })
+    expect(useWorker.getState().toast).toBeNull()
+  })
+
+  it('reports a createGame failure through the shared error even with a ref', async () => {
+    await mount()
+    await emit({ type: 'error', ref: 'c1', action: 'createGame', message: 'boom' })
+    expect(useWorker.getState().error).toEqual({ action: 'createGame', message: 'boom' })
+  })
+
+  it('sends no toast for a confirmed leave', async () => {
+    await mount()
+    await act(() =>
+      Promise.resolve(useWorker.getState().send({ type: 'leaveGame', ref: 'l1', gameId: 'g' }))
+    )
+    await emit({ type: 'done', ref: 'l1', action: 'leaveGame' })
+    expect(useWorker.getState().results.l1.status).toBe('done')
+    expect(useWorker.getState().toast).toBeNull()
+  })
+})

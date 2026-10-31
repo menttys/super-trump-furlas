@@ -17,6 +17,7 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 import { CardPhoto } from '@/components/CardPhoto'
 import { CompromisedCard } from '@/components/CompromisedCard'
 import { ConfirmCodeCard } from '@/components/ConfirmCodeCard'
+import { useLeaveGame } from '@/hooks/useLeaveGame'
 import { useWorker } from '@/hooks/useWorker'
 import { GamesRoutes } from '@/navigation/routes'
 import { GamesStackParamList } from '@/navigation/types/navigation'
@@ -31,6 +32,7 @@ export function Play() {
   const navigation = useNavigation<NavigationProp<GamesStackParamList>>()
   const { params } = useRoute<RouteProp<GamesStackParamList, GamesRoutes.PLAY>>()
   const { games, send, error } = useWorker()
+  const { leave, leaving, leaveError } = useLeaveGame(() => navigation.goBack())
 
   const game = games.find(({ id }) => id === params.gameId)
   const play = useMemo(() => (game ? toPlayState(game) : null), [game])
@@ -105,7 +107,8 @@ export function Play() {
         <Pressable onPress={() => navigation.goBack()} style={styles.back}>
           <Text style={styles.backText}>‹ Back</Text>
         </Pressable>
-        <Text style={styles.muted}>Game not found</Text>
+        {/* The worker drops the game from its list just before it confirms the leave */}
+        <Text style={styles.muted}>{leaving ? 'Leaving…' : 'Game not found'}</Text>
       </LinearGradient>
     )
   }
@@ -122,11 +125,6 @@ export function Play() {
     game.hostKey !== game.writerKey
       ? game.players.find(({ writerKey, confirmed }) => writerKey === game.writerKey && !confirmed)
       : undefined
-
-  const leave = () => {
-    send({ type: 'leaveGame', gameId: game.id })
-    navigation.goBack()
-  }
 
   const ready = () => {
     if (!selected || !game.writable) return
@@ -245,7 +243,7 @@ export function Play() {
           ) : null}
 
           {game.compromised ? (
-            <CompromisedCard onLeave={leave} />
+            <CompromisedCard error={leaveError} leaving={leaving} onLeave={() => leave(game.id)} />
           ) : hostCheck ? (
             <ConfirmCodeCard
               code={hostCheck.code}

@@ -1,6 +1,6 @@
 import { useNavigation, useRoute } from '@react-navigation/native'
 import type { RouteProp } from '@react-navigation/native'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
@@ -9,34 +9,47 @@ import { useWorker } from '@/hooks/useWorker'
 import { RootRoutes } from '@/navigation/routes'
 import { RootStackParamList } from '@/navigation/types/navigation'
 import { cardKey, toDeck } from '@/utils/deck'
+import { createRef } from '@/utils/ref'
 
 export function CardForm() {
   const { theme } = useUnistyles()
   const navigation = useNavigation()
   const { params } = useRoute<RouteProp<RootStackParamList, RootRoutes.CARD_FORM>>()
-  const { games, send } = useWorker()
+  const { games, results, send } = useWorker()
   const [name, setName] = useState('')
   const [points, setPoints] = useState('')
+  const [ref, setRef] = useState<string | null>(null)
+
+  const result = ref ? results[ref] : undefined
+  const saving = result?.status === 'pending'
+  const saved = result?.status === 'done'
 
   const value = Number(points)
   const validPoints = points !== '' && Number.isInteger(value) && value >= 0 && value <= MAX_POINTS
 
   const game = games.find(({ id }) => id === params.gameId)
   const deck = game ? toDeck(game.entries) : []
-  // The other player can add the last card while this sheet is open
-  const full = deck.length >= DECK_SIZE
-  const canAdd = !!game?.writable && !full && name.trim().length > 0 && validPoints
+  // The other player can add the last card while this sheet is open. While saving, a full deck
+  // may well be this card arriving ahead of its confirmation
+  const full = deck.length >= DECK_SIZE && !saving && !saved
+  const canAdd = !!game?.writable && !full && !saving && name.trim().length > 0 && validPoints
+
+  useEffect(() => {
+    if (saved) navigation.goBack()
+  }, [saved, navigation])
 
   const add = () => {
     if (!game || !canAdd) return
     const id = `${Date.now()}-${game.writerKey.slice(0, 8)}`
+    const nextRef = createRef()
+    setRef(nextRef)
     send({
       type: 'add',
+      ref: nextRef,
       gameId: game.id,
       key: cardKey(id),
       value: JSON.stringify({ id, name: name.trim(), points: value, author: game.writerKey })
     })
-    navigation.goBack()
   }
 
   return (
@@ -70,6 +83,7 @@ export function CardForm() {
             <Text style={styles.label}>Name</Text>
             <TextInput
               autoFocus
+              editable={!saving}
               onChangeText={setName}
               placeholder='Card name'
               placeholderTextColor={theme.colors.textMuted}
@@ -80,6 +94,7 @@ export function CardForm() {
           <View style={styles.pointsField}>
             <Text style={styles.label}>Points</Text>
             <TextInput
+              editable={!saving}
               keyboardType='number-pad'
               maxLength={4}
               onChangeText={(text) => setPoints(text.replace(/[^0-9]/g, ''))}
@@ -94,6 +109,8 @@ export function CardForm() {
           </View>
         </View>
 
+        {result?.status === 'error' && <Text style={styles.error}>{result.message}</Text>}
+
         <View style={styles.actions}>
           <Pressable onPress={() => navigation.goBack()} style={styles.cancel}>
             <Text style={styles.cancelText}>Cancel</Text>
@@ -103,7 +120,7 @@ export function CardForm() {
             onPress={add}
             style={({ pressed }) => styles.add(pressed, canAdd)}
           >
-            <Text style={styles.addText}>Add to deck</Text>
+            <Text style={styles.addText}>{saving ? 'Adding…' : 'Add to deck'}</Text>
           </Pressable>
         </View>
       </View>
@@ -211,6 +228,11 @@ const styles = StyleSheet.create((theme, rt) => ({
     fontWeight: theme.fontWeights.bold,
     textAlign: 'center'
   }),
+  error: {
+    color: theme.colors.loss,
+    fontSize: theme.fontSizes.sm,
+    fontWeight: theme.fontWeights.semibold
+  },
   actions: {
     flexDirection: 'row',
     gap: theme.spacing.xs,

@@ -45,6 +45,7 @@ export function mockWorker(state: Record<string, unknown> = {}) {
     joining: false,
     invites: {},
     gameIds: {},
+    results: {},
     update: { status: 'idle' },
     error: null,
     send,

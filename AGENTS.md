@@ -83,13 +83,16 @@ tarballs or replacing the specs.
   App → worker: `createGame` (optional `cards` become the host's `hand:` record, optional
   `role` `'player'` | `'viewer'` makes the invite read-only for a viewer), `createInvite`
   (`ref`, `gameId`, `role`: replaces the open invite with one for that role), `join`, `add`,
-  `remove`, `getFile` (the last three take a `gameId`), `confirmPlayer` and `rejectPlayer`
-  (`gameId`, `writerKey`), `leaveGame` (`gameId`: closes and deletes the vault), `applyUpdate`.
+  `remove`, `getFile` (the last three take a `gameId`; `add` and `remove` take an optional `ref`),
+  `confirmPlayer` and `rejectPlayer` (`gameId`, `writerKey`), `leaveGame` (`gameId`, optional `ref`:
+  closes and deletes the vault), `applyUpdate`.
   Worker → app: `games` (each with `id`, `writerKey`, `hostKey`, `writable`, `compromised`,
   `players` — `{ writerKey, name, role, code, confirmed }` per joiner — and `entries`, which have
   `hasFile` but no file bytes), `joining` (`active`), `file`
   (`gameId`, `key`, `data` in base64), `gameCreated` (`ref`, `id`, `invite`), `invite` (`ref`,
-  `gameId`, `invite`, the reply to `createInvite`; matched by `ref`), `error`, and
+  `gameId`, `invite`, the reply to `createInvite`; matched by `ref`), `done` (`ref`, `action`: an
+  `add`, `remove` or `leaveGame` sent with a `ref` succeeded), `error` (`action`, `message`, and the
+  request's `ref` if it had one), and
   `update` with `status` `updating`, `updated`, `incompatible`, `applied` or `failed`
   (+ `message`). Each game is its own vault; a request for an unknown `gameId` gets an `error`. An
   unknown type gets an `error` reply and is ignored by the app

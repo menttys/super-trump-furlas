@@ -50,12 +50,28 @@ export type WorkerRequest =
   | { type: 'createInvite'; ref: string; gameId: string; role: InviteRole }
   | { type: 'confirmPlayer'; gameId: string; writerKey: string }
   | { type: 'rejectPlayer'; gameId: string; writerKey: string }
-  | { type: 'leaveGame'; gameId: string }
+  | { type: 'leaveGame'; gameId: string; ref?: string }
   | { type: 'join'; invite: string; playerName: string }
-  | { type: 'add'; gameId: string; key: string; value: string; file?: string }
-  | { type: 'remove'; gameId: string; key: string }
+  | { type: 'add'; gameId: string; key: string; value: string; file?: string; ref?: string }
+  | { type: 'remove'; gameId: string; key: string; ref?: string }
   | { type: 'getFile'; gameId: string; key: string }
   | { type: 'applyUpdate' }
+
+export type AckAction = 'add' | 'remove' | 'leaveGame'
+
+export type RequestResult = {
+  status: 'pending' | 'done' | 'error'
+  action: AckAction
+  message?: string
+}
+
+export type Toast = { id: number; kind: 'success' | 'error'; message: string }
+
+const TOAST_MESSAGES: Record<AckAction, { done?: string; error: string }> = {
+  add: { done: 'Card added', error: 'Could not add card' },
+  remove: { done: 'Card removed', error: 'Could not remove card' },
+  leaveGame: { error: 'Could not leave game' }
+}
 
 // The worklet owns the Corestore directories and holds their file locks, and it cannot be
 // stopped through pear-mobile. Starting a second one fails with "File descriptor could not be
@@ -89,12 +105,43 @@ type WorkerState = {
   files: Record<string, string | null>
   invites: Record<string, string>
   gameIds: Record<string, string>
+  results: Record<string, RequestResult>
+  toast: Toast | null
   update: { status: UpdateStatus; message?: string }
   error: { action: string; message: string } | null
   send: (request: WorkerRequest) => void
+  dismissToast: (id: number) => void
 }
 
 let activePipe: FramedStream | null = null
+let toastId = 0
+
+function trackedRequest(request: WorkerRequest) {
+  if (request.type !== 'add' && request.type !== 'remove' && request.type !== 'leaveGame') {
+    return null
+  }
+  return request.ref ? { ref: request.ref, action: request.type } : null
+}
+
+// A request settles once, and its toast lives here so the outcome is still reported when the
+// screen that asked has already closed
+function settle(ref: string, status: 'done' | 'error', message?: string) {
+  useWorker.setState(({ results, toast }) => {
+    const result = results[ref]
+    if (result?.status !== 'pending') return {}
+    const toastMessage = TOAST_MESSAGES[result.action][status]
+    return {
+      results: { ...results, [ref]: { ...result, status, message } },
+      toast: toastMessage
+        ? {
+            id: ++toastId,
+            kind: status === 'done' ? 'success' : 'error',
+            message: toastMessage
+          }
+        : toast
+    }
+  })
+}
 
 export const useWorker = create<WorkerState>((set) => ({
   games: [],
@@ -102,19 +149,29 @@ export const useWorker = create<WorkerState>((set) => ({
   files: {},
   invites: {},
   gameIds: {},
+  results: {},
+  toast: null,
   update: { status: 'idle' },
   error: null,
   send: (request) => {
+    const tracked = trackedRequest(request)
+    if (tracked) {
+      set(({ results }) => ({
+        results: { ...results, [tracked.ref]: { status: 'pending', action: tracked.action } }
+      }))
+    }
     if (!activePipe) {
       const message = 'Worker is not running'
-      if (request.type === 'applyUpdate') set({ update: { status: 'failed', message } })
+      if (tracked) settle(tracked.ref, 'error', message)
+      else if (request.type === 'applyUpdate') set({ update: { status: 'failed', message } })
       else set({ error: { action: request.type, message } })
       return
     }
     set({ error: null })
     if (request.type === 'applyUpdate') set({ update: { status: 'applying' } })
     activePipe.write(JSON.stringify(request))
-  }
+  },
+  dismissToast: (id) => set(({ toast }) => (toast?.id === id ? { toast: null } : {}))
 }))
 
 // Starts the worker and routes its messages into the store, returns a function that detaches
@@ -153,8 +210,17 @@ function startWorker() {
       case 'invite':
         setState(({ invites }) => ({ invites: { ...invites, [message.ref]: message.invite } }))
         break
+      case 'done':
+        settle(message.ref, 'done')
+        break
       case 'error':
-        setState({ error: { action: message.action, message: message.message } })
+        // Only tracked requests answer per ref: the others, createGame included, are read from
+        // the shared error, and a card's failure must not show up on another screen through it
+        if (message.ref && useWorker.getState().results[message.ref]) {
+          settle(message.ref, 'error', message.message)
+        } else {
+          setState({ error: { action: message.action, message: message.message } })
+        }
         break
       case 'update':
         setState({ update: { status: message.status, message: message.message } })
@@ -166,7 +232,11 @@ function startWorker() {
         break
     }
   }
-  const onError = (err: Error) => setState({ error: { action: 'pipe', message: err.message } })
+  // No answer can arrive over a broken pipe, so nothing should keep waiting for one
+  const onError = (err: Error) => {
+    setState({ error: { action: 'pipe', message: err.message } })
+    for (const ref of Object.keys(useWorker.getState().results)) settle(ref, 'error', err.message)
+  }
 
   pipe.on('data', onData)
   pipe.on('error', onError)

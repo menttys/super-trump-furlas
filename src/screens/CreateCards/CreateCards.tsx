@@ -4,18 +4,22 @@ import type { CompositeNavigationProp } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
 import { LinearGradient } from 'expo-linear-gradient'
 import { StatusBar } from 'expo-status-bar'
+import { useEffect, useRef, useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { CardPhoto } from '@/components/CardPhoto'
 import { CompromisedCard } from '@/components/CompromisedCard'
 import { ConfirmCodeCard } from '@/components/ConfirmCodeCard'
+import { LandingCard } from '@/components/LandingCard'
 import { DECK_SIZE } from '@/hooks/useGames'
+import { useLeaveGame } from '@/hooks/useLeaveGame'
 import { useWorker } from '@/hooks/useWorker'
 import { GamesRoutes, NewGameRoutes, RootRoutes, TabRoutes } from '@/navigation/routes'
 import { NewGameStackParamList, RootStackParamList } from '@/navigation/types/navigation'
 import { cardKey, toDeck } from '@/utils/deck'
 import { toPlayState } from '@/utils/play'
+import { createRef } from '@/utils/ref'
 
 export function CreateCards() {
   const { theme } = useUnistyles()
@@ -27,7 +31,8 @@ export function CreateCards() {
       >
     >()
   const { params } = useRoute<RouteProp<NewGameStackParamList, NewGameRoutes.CREATE_CARDS>>()
-  const { games, send } = useWorker()
+  const { games, results, send } = useWorker()
+  const [removals, setRemovals] = useState<Record<string, string>>({})
 
   const game = games.find(({ id }) => id === params.gameId)
   const deck = game ? toDeck(game.entries) : []
@@ -44,19 +49,36 @@ export function CreateCards() {
       : undefined
   const canAdd = !!game?.writable && !complete && !hostCheck && !game?.compromised
 
-  const leave = () => {
-    if (!game) return
-    send({ type: 'leaveGame', gameId: game.id })
+  const { leave, leaving, leaveError } = useLeaveGame(() =>
     navigation.navigate(RootRoutes.TABS, {
       screen: TabRoutes.HOME,
       params: { screen: GamesRoutes.HOME }
     })
+  )
+
+  // The cards already there when the deck first shows don't animate, only those that land later
+  const seenCards = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    if (game) seenCards.current = new Set(deck.map(({ id }) => id))
+  })
+
+  const removalOf = (id: string) => {
+    const ref = removals[id]
+    return ref ? results[ref] : undefined
+  }
+  // A removed card stays pending until the games push takes it off the deck, which can land after
+  // the worker's reply
+  const isRemoving = (id: string) => {
+    const status = removalOf(id)?.status
+    return status === 'pending' || status === 'done'
   }
 
   // Both players fill the same deck, so only the cards you added can be removed
   const removeCard = (id: string, author: string) => {
-    if (!game || author !== game.writerKey) return
-    send({ type: 'remove', gameId: game.id, key: cardKey(id) })
+    if (!game || author !== game.writerKey || isRemoving(id)) return
+    const ref = createRef()
+    setRemovals((current) => ({ ...current, [id]: ref }))
+    send({ type: 'remove', ref, gameId: game.id, key: cardKey(id) })
   }
 
   const start = () => {
@@ -82,7 +104,11 @@ export function CreateCards() {
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>{gameName}</Text>
         {game?.compromised ? (
-          <CompromisedCard onLeave={leave} />
+          <CompromisedCard
+            error={leaveError}
+            leaving={leaving}
+            onLeave={() => game && leave(game.id)}
+          />
         ) : hostCheck ? (
           <ConfirmCodeCard
             code={hostCheck.code}
@@ -108,20 +134,26 @@ export function CreateCards() {
 
         <View style={styles.grid}>
           {deck.map((card) => (
-            <Pressable
+            <LandingCard
+              animate={!!seenCards.current && !seenCards.current.has(card.id)}
               key={card.id}
-              onLongPress={() => removeCard(card.id, card.author)}
               style={styles.card}
             >
-              <CardPhoto style={styles.photo}>
-                <View style={styles.points}>
-                  <Text style={styles.pointsText}>{card.points}</Text>
-                </View>
-              </CardPhoto>
-              <Text numberOfLines={1} style={styles.cardName}>
-                {card.name}
-              </Text>
-            </Pressable>
+              <Pressable
+                disabled={isRemoving(card.id)}
+                onLongPress={() => removeCard(card.id, card.author)}
+                style={styles.cardBody(isRemoving(card.id))}
+              >
+                <CardPhoto style={styles.photo}>
+                  <View style={styles.points}>
+                    <Text style={styles.pointsText}>{card.points}</Text>
+                  </View>
+                </CardPhoto>
+                <Text numberOfLines={1} style={styles.cardName}>
+                  {isRemoving(card.id) ? 'Removing…' : card.name}
+                </Text>
+              </Pressable>
+            </LandingCard>
           ))}
           {canAdd && (
             <Pressable
@@ -133,6 +165,14 @@ export function CreateCards() {
             </Pressable>
           )}
         </View>
+        {deck.map(({ id, name }) => {
+          const removal = removalOf(id)
+          return removal?.status === 'error' ? (
+            <Text key={id} style={styles.error}>
+              Could not remove {name}: {removal.message}
+            </Text>
+          ) : null
+        })}
         {count > 0 && <Text style={styles.hint}>Long-press one of your cards to remove it</Text>}
       </ScrollView>
       <View style={styles.footer}>
@@ -215,6 +255,9 @@ const styles = StyleSheet.create((theme, rt) => ({
     borderRadius: theme.radii.lg,
     backgroundColor: theme.colors.surface
   },
+  cardBody: (removing: boolean) => ({
+    opacity: removing ? 0.5 : 1
+  }),
   photo: {
     height: 96
   },
@@ -251,6 +294,11 @@ const styles = StyleSheet.create((theme, rt) => ({
   },
   addText: {
     color: theme.colors.text,
+    fontSize: theme.fontSizes.sm,
+    fontWeight: theme.fontWeights.semibold
+  },
+  error: {
+    color: theme.colors.loss,
     fontSize: theme.fontSizes.sm,
     fontWeight: theme.fontWeights.semibold
   },

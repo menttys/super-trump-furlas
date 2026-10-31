@@ -35,9 +35,13 @@ const swarm = new Hyperswarm()
 const pear = new PearRuntime({ ...updaterConfig, swarm, store })
 
 const send = (message) => pipe.write(JSON.stringify(message))
-const sendError = (action, err) => {
+const sendError = (action, err, ref) => {
   console.error(`[worker] ${action} failed:`, err)
-  send({ type: 'error', action, message: err?.message ?? String(err) })
+  send({ type: 'error', action, ref, message: err?.message ?? String(err) })
+}
+// Only a request that carries a ref is waiting for an answer
+const sendDone = ({ type, ref }) => {
+  if (ref) send({ type: 'done', ref, action: type })
 }
 
 // Autopass setup
@@ -168,14 +172,20 @@ async function rejectPlayer(gameId, writerKey) {
 async function leaveGame(gameId) {
   const game = games.get(gameId)
   if (!game) throw new Error('Unknown game')
-  removeGame(gameId)
-  await closeVault(game.pass, game.store)
+  // Recorded first: if this throws the game is still open, so a failed leave really changed nothing
   updateLocalState((state) => {
     state.left.push(game.dirname)
     delete state.confirmed[gameId]
     delete state.compromised[gameId]
   })
-  fs.rmSync(path.join(pear.storage, game.dirname), { recursive: true, force: true })
+  removeGame(gameId)
+  await closeVault(game.pass, game.store)
+  // Boot skips a left directory, so files that could not be deleted don't undo the leave
+  try {
+    fs.rmSync(path.join(pear.storage, game.dirname), { recursive: true, force: true })
+  } catch (err) {
+    console.error('[worker] could not delete vault files:', err)
+  }
 }
 
 async function openVault(dirname) {
@@ -341,14 +351,17 @@ async function handle(message) {
       break
     case 'leaveGame':
       await leaveGame(message.gameId)
+      sendDone(message)
       break
     case 'add': {
       const file = message.file ? b4a.from(message.file, 'base64') : undefined
       await requireGame(message.gameId).add(message.key, message.value, file)
+      sendDone(message)
       break
     }
     case 'remove':
       await requireGame(message.gameId).remove(message.key)
+      sendDone(message)
       break
     case 'getFile': {
       const vault = requireGame(message.gameId)
@@ -386,7 +399,7 @@ pipe.on('data', (data) => {
     return
   }
 
-  const run = () => handle(message).catch((err) => sendError(message.type, err))
+  const run = () => handle(message).catch((err) => sendError(message.type, err, message.ref))
 
   // Requests run in arrival order so a read sees earlier writes. Joining can take
   // minutes and would block everything behind it, so it only waits for earlier requests and nothing queues behind it

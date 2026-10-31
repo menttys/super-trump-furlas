@@ -11,6 +11,7 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 import { CompromisedCard } from '@/components/CompromisedCard'
 import { ConfirmCodeCard } from '@/components/ConfirmCodeCard'
 import { RolePicker } from '@/components/RolePicker'
+import { useLeaveGame } from '@/hooks/useLeaveGame'
 import { useWorker } from '@/hooks/useWorker'
 import type { InviteRole } from '@/hooks/useWorker'
 import { GamesRoutes, NewGameRoutes, RootRoutes, TabRoutes } from '@/navigation/routes'
@@ -41,14 +42,12 @@ export function Invite() {
     if (gameId) send({ type: 'createInvite', ref: params.ref, gameId, role: next })
   }
 
-  const leave = () => {
-    if (!gameId) return
-    send({ type: 'leaveGame', gameId })
+  const { leave, leaving, leaveError } = useLeaveGame(() =>
     navigation.navigate(RootRoutes.TABS, {
       screen: TabRoutes.HOME,
       params: { screen: GamesRoutes.HOME }
     })
-  }
+  )
 
   const copy = async () => {
     if (!link) return
@@ -117,7 +116,11 @@ export function Invite() {
         </View>
 
         {game?.compromised ? (
-          <CompromisedCard onLeave={leave} />
+          <CompromisedCard
+            error={leaveError}
+            leaving={leaving}
+            onLeave={() => gameId && leave(gameId)}
+          />
         ) : pending ? (
           <ConfirmCodeCard
             code={pending.code}

@@ -18,8 +18,7 @@ export type Game = {
 }
 
 // Fixed so lists can skip measuring rows: the score box plus the card's padding and border
-export const GAME_CARD_HEIGHT =
-  theme.sizes.button + theme.spacing.sm  + theme.borderWidths.sm 
+export const GAME_CARD_HEIGHT = theme.sizes.button + theme.spacing.sm + theme.borderWidths.sm
 
 const BADGE_LABELS: Record<Exclude<GameBadge, 'none'>, string> = {
   yourTurn: 'Your turn',
