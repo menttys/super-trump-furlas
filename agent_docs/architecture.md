@@ -4,9 +4,8 @@
 > startup, IPC or bundling. Only non-obvious, code-verified facts — the code is the
 > reference for everything else. Index: [AGENTS.md](../AGENTS.md).
 
-React Native view (`src/screens/Home/Home.tsx`) ↔ `FramedStream` over the BareKit IPC duplex ↔ Bare
-worklet (`workers/main.js` → the `hello-pear-worker` package: swarm + corestore +
-updater). The code is small — read it for the wiring; below are only the non-obvious
+React Native root (`WorkerProvider` in `src/hooks/useWorker.tsx`, rendered by `src/App.tsx`) ↔ `FramedStream` over the BareKit IPC duplex ↔ Bare
+worklet (`workers/main.js`: swarm + corestore + updater + Autopass). The code is small — read it for the wiring; below are only the non-obvious
 facts.
 
 - **Two packages expose a `PearRuntime`, and they are not interchangeable.**
@@ -32,16 +31,15 @@ facts.
   `react-native-b4a` is not installed. `FramedStream` itself needs no mobile variant: it
   only depends on `streamx` and `b4a`, and the BareKit IPC object already is a `streamx`
   Duplex.
-- `workers/main.js` is a one-line `require('hello-pear-worker')`. That package's
-  `package.json#imports` maps the specifier `pear-runtime` to `pear-mobile` under the
-  `ios`/`android`/`simulator` conditions and to desktop `pear-runtime` otherwise, which
-  is how one worker body serves both this repo and hello-pear-electron. `bare-pack`
-  resolves the condition at bundle time — the emitted `src/worker.bundle.js` contains
-  `node_modules/pear-mobile/bare.js` and no desktop `pear-runtime`.
-- **Because the worker lives in a package, it resolves against that package's
-  `package.json`, not this one.** To develop the worker in-project instead, copy
-  `hello-pear-worker/index.js` into `workers/main.js`; its Node-builtin usage then needs
-  an `imports` entry here, and its dependencies become this repo's dependencies.
+- `workers/main.js` holds the worker body in-project (copied from `hello-pear-worker`),
+  so its dependencies are this repo's dependencies and it requires `pear-mobile` directly.
+- **Pairing needs a fresh vault directory.** `Autopass.pair()` hangs on a store that
+  already booted its own vault, so each pair attempt gets `app-storage/autopass-<time>`.
+  The `autopass-vault` core in the worker's corestore records the active directory
+  (last block wins; none until `host` or `pair`, and `host` uses `autopass`). The previous vault stays on disk after a
+  successful pair, and a failed attempt leaves its empty directory behind.
+- Worker requests run one at a time in arrival order so a read sees earlier writes;
+  `pair` runs outside that queue because it can take up to its 2 minute timeout.
 - `bare-pack` runs with `--linked` and four `--host` targets, so native addons resolve
   to `linked:` specifiers that `react-native-bare-kit` has prelinked as xcframeworks /
   `.so`s. Adding a worker dependency with a native addon that BareKit does not already
@@ -50,16 +48,14 @@ facts.
   a global `AppState` listener that calls `suspend()` on `background` and `resume()` on
   `active` for every live worklet. Backgrounded P2P work stops; do not assume the swarm
   keeps replicating while the app is not foregrounded.
-- **Nothing terminates the worklet.** `Home.tsx`'s effect cleanup destroys the pipe but
+- **Nothing terminates the worklet.** `useWorker.tsx`'s effect cleanup destroys the pipe but
   never calls `worklet.terminate()`, and the effect holds no reference to the worklet —
   `PearRuntime.run()` returns only the IPC. Every effect re-run (Fast Refresh, a remount)
   starts another worklet against the same storage directory, so two Corestores contend
   for the same files. Restart the app rather than trusting a hot reload when debugging
   worker behavior.
-- The pipe protocol is plain UTF-8 strings matched by exact equality. The worker
-  `console.log`s any frame it does not recognize; `Home.tsx` silently drops any frame it
-  does not recognize, including the `Hello from worker` greeting the worker sends on
-  every boot.
+- The pipe protocol is JSON; see the contract in [AGENTS.md](../AGENTS.md). Worker failures
+  are sent as `error` frames, and `useWorker.tsx` also logs them with `console.error`.
 - `console.log` inside the worklet does not reach the Metro console — BareKit writes it
   to the system log (`bare` identifier): `xcrun simctl spawn booted log stream` on iOS,
   `adb logcat` on Android. A worker that dies at boot therefore looks like a UI that

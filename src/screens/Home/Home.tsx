@@ -1,93 +1,27 @@
-/* global __DEV__ */
-
-import { useState, useEffect, useRef } from 'react'
 import { LinearGradient } from 'expo-linear-gradient'
-import { reloadAppAsync } from 'expo-modules-core'
 import { StatusBar } from 'expo-status-bar'
 import { Platform, Pressable, Text, View } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
-import PearRuntime from 'pear-mobile'
 
-import FramedStream from 'framed-stream'
-import b4a from 'b4a'
-import bundle from '../../worker.bundle.js'
-import { version, upgrade, name, productName } from '../../../package.json'
+import { useWorker } from '@/hooks/useWorker'
 
-const appName = productName ?? name
+import { version } from '../../../package.json'
 
 export function Home() {
   const { theme } = useUnistyles()
-  const [status, setStatus] = useState('')
-  const [error, setError] = useState('')
-  const [applyUpdate, setApplyUpdate] = useState<(() => void) | null>(null)
-  const shouldReload = useRef(false)
-
-  useEffect(() => {
-    const IPC = PearRuntime.run('/worker.bundle', bundle, [
-      (!__DEV__).toString(),
-      version,
-      upgrade,
-      appName
-    ])
-    const pipe = new FramedStream(IPC)
-
-    setApplyUpdate(() => () => pipe.write('pear:applyUpdate'))
-
-    pipe.on('data', (data) => {
-      const parsed = b4a.toString(data)
-
-      if (parsed === 'updating') {
-        setStatus('updating')
-        return
-      }
-
-      if (parsed === 'updated') {
-        setStatus('updated')
-        return
-      }
-
-      if (parsed === 'minver-required') {
-        setStatus('incompatible')
-        return
-      }
-
-      if (parsed.startsWith('pear:updateFailed')) {
-        shouldReload.current = false
-        setError(parsed.slice('pear:updateFailed '.length) || 'Update failed')
-        setStatus('failed')
-        return
-      }
-
-      if (parsed === 'pear:updateApplied') {
-        if (shouldReload.current) {
-          reloadAppAsync('Pear update applied').catch((err) => {
-            setError(`Reload failed: ${err instanceof Error ? err.message : String(err)}`)
-            setStatus('failed')
-          })
-          return
-        }
-
-        setStatus('')
-        return
-      }
-    })
-
-    pipe.on('error', (err) => console.error(err))
-
-    return () => {
-      pipe.destroy()
-    }
-  }, [])
+  const { update, send } = useWorker()
+  const { status } = update
+  const applying = status === 'applying' || status === 'applied'
 
   const title =
     status === 'updating'
       ? 'UPDATING...'
-      : status === 'updated' || status === 'applying'
+      : status === 'updated' || applying
         ? 'Update ready!'
         : status === 'incompatible'
           ? `Update available on the ${Platform.OS === 'ios' ? 'App Store' : 'Play Store'}`
           : status === 'failed'
-            ? error
+            ? update.message || 'Update failed'
             : `v${version}`
 
   return (
@@ -99,25 +33,13 @@ export function Home() {
     >
       <View style={styles.content}>
         <Text style={styles.title}>{title}</Text>
-        {(status === 'updated' || status === 'applying') && (
+        {(status === 'updated' || applying) && (
           <Pressable
-            disabled={status === 'applying' || !applyUpdate}
-            onPress={() => {
-              setStatus('applying')
-              try {
-                shouldReload.current = true
-                applyUpdate?.()
-              } catch (err) {
-                shouldReload.current = false
-                setError(`Update failed: ${err instanceof Error ? err.message : String(err)}`)
-                setStatus('failed')
-              }
-            }}
-            style={({ pressed }) => styles.updateButton(pressed || status === 'applying')}
+            disabled={applying}
+            onPress={() => send({ type: 'applyUpdate' })}
+            style={({ pressed }) => styles.updateButton(pressed || applying)}
           >
-            <Text style={styles.updateButtonText}>
-              {status === 'applying' ? 'Updating...' : 'Apply update'}
-            </Text>
+            <Text style={styles.updateButtonText}>{applying ? 'Updating...' : 'Apply update'}</Text>
           </Pressable>
         )}
       </View>

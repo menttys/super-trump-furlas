@@ -21,13 +21,13 @@ step is the one that decides what runs, and it is not JavaScript.
   **No downgrade path**; a rollback must be re-staged under a higher version.
 - When the drive version equals the running version, the updater eagerly downloads the
   payload once (`_prefetchLatest`) so a later update applies faster. This is not a bug.
-- Events the template does not use: `update-scheduled`, `updating-progress`,
-  `updating-delta`, and `error` on the updater (the worker logs it to the system log).
+- Events the template does not use: `update-scheduled`, `updating-progress`
+  and `updating-delta`. The updater's `error` is forwarded to the app as an `error` frame.
 
 ## The minver gate — one real break, one already fixed
 
 This is the mobile-only gate that stops an OTA needing new native code from landing on
-a client that lacks it. As written today it still never reaches the UI:
+a client that lacks it:
 
 1. **Casing: currently correct, historically wrong.** `pear-mobile`'s `_skipUpdate()`
    reads `JSON.parse(buffer).updates?.minver` from the drive's `/pear.json` —
@@ -36,12 +36,9 @@ a client that lacks it. As written today it still never reaches the UI:
    case-sensitive and the lookup then yields `undefined`. A dirty tree's `dist/pear.json`
    may still read `minVer` — that is a stale build artifact, overwritten by
    `npm run build`.
-2. The signal still cannot reach the UI: `pear-mobile` emits
-   `minver-required` on the `PearRuntime` instance, while `hello-pear-worker` listens
-   for `update-incompatible` — a name nothing in `pear-runtime`, `pear-mobile`,
-   `pear-runtime-updater` or `hello-pear-worker` ever emits. The `minver-required` pipe
-   frame is therefore never written, and `Home.tsx`'s "Update available on the App
-   Store" state is unreachable.
+2. The worker now listens for `minver-required` directly on the `pear-mobile` instance
+   and forwards it as an `update` frame, so the store-update state in `Home.tsx` is
+   reachable. This path has not been exercised against a real drive.
 
 Note also that `_skipUpdate` reads `pear.json` from the **drive head** while comparing
 against the **running** app's version, which is the intended semantics: "this payload
@@ -62,15 +59,12 @@ needs at least native version X."
   `_writeManifest`, to the drive-root `package.json`, or to the staged directory layout
   breaks OTA selection with no error anywhere.
 - **Race:** `_writeManifest()` is async and nobody awaits it, and the worker's
-  `pipe.write('updated')` runs immediately after it is kicked off. The UI can therefore
+  `updated` frame is sent immediately after it is kicked off. The UI can therefore
   offer **Apply update** before the manifest has been written; applying in that window
   produces an OTA directory whose `package.json` is missing, and native boot silently
   falls back to the shipped bundle because its guard requires both files.
-- **A failed apply hangs the UI.** The worker has no try/catch around
-  `await pear.updater.applyUpdate()` and never sends a failure frame; `Home.tsx` parses a
-  `pear:updateFailed` frame that nothing writes. Any throw leaves the button stuck on
-  "Updating..." forever. Real update UX needs a try/catch plus a failure reply in the
-  worker.
+- A failed apply is caught in the worker and sent as an `update` frame with status
+  `failed`, which `useWorker.tsx` exposes and `Home.tsx` shows.
 
 ## Native boot selection — the part JavaScript cannot override
 
