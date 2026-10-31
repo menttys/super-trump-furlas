@@ -12,27 +12,24 @@ import { version, upgrade, name, productName } from '../../package.json'
 
 export type Entry = { key: string; value: string; hasFile: boolean }
 
-export type Session =
-  | { status: 'loading' | 'none' | 'pairing' }
-  | { status: 'open'; key: string; writerKey: string; writable: boolean }
+export type WorkerGame = { id: string; writerKey: string; writable: boolean; entries: Entry[] }
 
 export type UpdateStatus =
   'idle' | 'updating' | 'updated' | 'applying' | 'applied' | 'incompatible' | 'failed'
 
 export type WorkerRequest =
-  | { type: 'host' }
-  | { type: 'pair'; invite: string }
-  | { type: 'add'; key: string; value: string; file?: string }
-  | { type: 'remove'; key: string }
-  | { type: 'getFile'; key: string }
-  | { type: 'createInvite'; readOnly?: boolean }
+  | { type: 'createGame'; ref: string; name: string; playerName: string }
+  | { type: 'join'; invite: string }
+  | { type: 'add'; gameId: string; key: string; value: string; file?: string }
+  | { type: 'remove'; gameId: string; key: string }
+  | { type: 'getFile'; gameId: string; key: string }
   | { type: 'applyUpdate' }
 
 type WorkerState = {
-  session: Session
-  entries: Entry[]
+  games: WorkerGame[]
+  joining: boolean
   files: Record<string, string | null>
-  invite: { invite: string; readOnly: boolean } | null
+  invites: Record<string, string>
   update: { status: UpdateStatus; message?: string }
   error: { action: string; message: string } | null
   send: (request: WorkerRequest) => void
@@ -41,28 +38,37 @@ type WorkerState = {
 const WorkerContext = createContext<WorkerState | null>(null)
 
 // The worklet owns the Corestore directories and holds their file locks, and it cannot be
-// stopped from JS. Starting a second one (Fast Refresh remounts the provider) fails with
-// "File descriptor could not be locked", so one pipe is shared for the life of the JS runtime
-let sharedPipe: FramedStream | null = null
+// stopped through pear-mobile. Starting a second one fails with "File descriptor could not be
+// locked", and Fast Refresh re-runs this module when it or an import changes (package.json, the
+// worker bundle), so the pipe lives on globalThis to outlast those re-runs
+const shared = globalThis as typeof globalThis & {
+  __workerPipe?: { pipe: FramedStream; bundle: unknown }
+}
 
 function getPipe() {
-  if (sharedPipe) return sharedPipe
+  if (shared.__workerPipe) {
+    if (__DEV__ && shared.__workerPipe.bundle !== bundle) {
+      console.warn('Worker bundle changed, relaunch the app to run it')
+    }
+    return shared.__workerPipe.pipe
+  }
   const IPC = PearRuntime.run('/worker.bundle', bundle, [
     (!__DEV__).toString(),
     version,
     upgrade,
     productName ?? name
   ])
-  sharedPipe = new FramedStream(IPC)
-  return sharedPipe
+  const pipe = new FramedStream(IPC)
+  shared.__workerPipe = { pipe, bundle }
+  return pipe
 }
 
 export function WorkerProvider({ children }: { children: ReactNode }) {
   const pipeRef = useRef<FramedStream | null>(null)
-  const [session, setSession] = useState<Session>({ status: 'loading' })
-  const [entries, setEntries] = useState<Entry[]>([])
+  const [games, setGames] = useState<WorkerGame[]>([])
+  const [joining, setJoining] = useState(false)
   const [files, setFiles] = useState<WorkerState['files']>({})
-  const [invite, setInvite] = useState<WorkerState['invite']>(null)
+  const [invites, setInvites] = useState<WorkerState['invites']>({})
   const [update, setUpdate] = useState<WorkerState['update']>({ status: 'idle' })
   const [error, setError] = useState<WorkerState['error']>(null)
 
@@ -80,19 +86,20 @@ export function WorkerProvider({ children }: { children: ReactNode }) {
       }
 
       switch (message.type) {
-        case 'session': {
-          const { type: _type, ...next } = message
-          setSession(next)
+        case 'games':
+          setGames(message.games)
           break
-        }
-        case 'entries':
-          setEntries(message.entries)
+        case 'joining':
+          setJoining(message.active)
           break
         case 'file':
-          setFiles((current) => ({ ...current, [message.key]: message.data }))
+          setFiles((current) => ({
+            ...current,
+            [`${message.gameId}/${message.key}`]: message.data
+          }))
           break
-        case 'invite':
-          setInvite({ invite: message.invite, readOnly: message.readOnly })
+        case 'gameCreated':
+          setInvites((current) => ({ ...current, [message.ref]: message.invite }))
           break
         case 'error':
           setError({ action: message.action, message: message.message })
@@ -126,13 +133,14 @@ export function WorkerProvider({ children }: { children: ReactNode }) {
       else setError({ action: request.type, message })
       return
     }
+    setError(null)
     if (request.type === 'applyUpdate') setUpdate({ status: 'applying' })
     pipeRef.current.write(JSON.stringify(request))
   }, [])
 
   const value = useMemo(
-    () => ({ session, entries, files, invite, update, error, send }),
-    [session, entries, files, invite, update, error, send]
+    () => ({ games, joining, files, invites, update, error, send }),
+    [games, joining, files, invites, update, error, send]
   )
 
   return <WorkerContext.Provider value={value}>{children}</WorkerContext.Provider>

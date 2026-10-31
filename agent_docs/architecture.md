@@ -33,13 +33,17 @@ facts.
   Duplex.
 - `workers/main.js` holds the worker body in-project (copied from `hello-pear-worker`),
   so its dependencies are this repo's dependencies and it requires `pear-mobile` directly.
-- **Pairing needs a fresh vault directory.** `Autopass.pair()` hangs on a store that
-  already booted its own vault, so each pair attempt gets `app-storage/autopass-<time>`.
-  The `autopass-vault` core in the worker's corestore records the active directory
-  (last block wins; none until `host` or `pair`, and `host` uses `autopass`). The previous vault stays on disk after a
-  successful pair, and a failed attempt leaves its empty directory behind.
+- **One vault per game.** An Autopass invite grants a whole vault, so a game is only
+  private if it has its own. Creating or joining a game uses a new `app-storage/game-<time>`
+  directory (`Autopass.pair()` also hangs on a store that already booted a vault). The
+  `game-vaults` core in the worker's corestore lists the directories, and boot reopens all
+  of them. Each open vault has its own RocksDB and Hyperswarm, so cost grows per game. A
+  failed join leaves its empty directory behind.
+- Vault records: `game` holds `{ name, host, hostWriterKey }` and `player:<writerKey>`
+  holds `{ name }` for a guest. Comparing `hostWriterKey` with the local `writerKey` gives
+  the device's role; see `src/utils/gameCard.ts`.
 - Worker requests run one at a time in arrival order so a read sees earlier writes;
-  `pair` runs outside that queue because it can take up to its 2 minute timeout.
+  `join` runs outside that queue because it can take up to its 2 minute timeout.
 - `bare-pack` runs with `--linked` and four `--host` targets, so native addons resolve
   to `linked:` specifiers that `react-native-bare-kit` has prelinked as xcframeworks /
   `.so`s. Adding a worker dependency with a native addon that BareKit does not already

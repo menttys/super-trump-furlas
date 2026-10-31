@@ -80,11 +80,12 @@ tarballs or replacing the specs.
   updates; release sends `'true'`. The value is a **string**, and any string other than
   `'false'` enables updates
 - Pipe frames are JSON objects with a `type`, framed by `FramedStream` on both ends.
-  App → worker: `host`, `pair`, `add`, `remove`, `getFile`, `createInvite`, `applyUpdate`.
-  Worker → app: `session` (`loading`/`none`/`pairing`/`open`), `entries` (`hasFile`, no
-  file bytes), `file` (`data`, base64), `invite`, `error`, and `update` with `status`
-  `updating`, `updated`, `incompatible`, `applied` or `failed` (+ `message`). A device
-  has no vault until `host` or `pair`; vault requests before that get an `error`. An
+  App → worker: `createGame`, `join`, `add`, `remove`, `getFile` (the last three take a
+  `gameId`), `applyUpdate`. Worker → app: `games` (each with `id`, `writerKey`, `writable`
+  and `entries`, which have `hasFile` but no file bytes), `joining` (`active`), `file`
+  (`gameId`, `key`, `data` in base64), `gameCreated` (`ref`, `id`, `invite`), `error`, and
+  `update` with `status` `updating`, `updated`, `incompatible`, `applied` or `failed`
+  (+ `message`). Each game is its own vault; a request for an unknown `gameId` gets an `error`. An
   unknown type gets an `error` reply and is ignored by the app
 - One version drives everything: `package.json#version` → `app.config.js` → Expo →
   iOS `CFBundleShortVersionString` / Android `versionName` → the native boot comparison,

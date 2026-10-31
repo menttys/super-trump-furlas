@@ -39,59 +39,69 @@ const sendError = (action, err) => {
 }
 
 // Autopass setup
-// Pairing hangs on a store that already booted its own vault, so a paired vault gets
-// a fresh directory. This core records the active one, last block wins
+// A pairing invite grants access to a whole vault, so each game gets its own vault and only
+// its players can read it. This core lists the vault directories, one block per game
 const PAIR_TIMEOUT = 120000
-const HOST_VAULT = 'autopass'
-const vaultPointer = store.get({ name: 'autopass-vault' })
-let passStore = null
-let pass = null
+const GAME_KEY = 'game'
+const PLAYER_PREFIX = 'player:'
+const vaultDirs = store.get({ name: 'game-vaults' })
+const games = new Map() // game id (the vault key in hex) -> { pass, store }
 let activePairer = null
 
 const hex = (buffer) => b4a.toString(buffer, 'hex')
 
-function sendSession() {
-  if (activePairer) send({ type: 'session', status: 'pairing' })
-  else if (!pass) send({ type: 'session', status: 'none' })
-  else {
-    send({
-      type: 'session',
-      status: 'open',
-      key: hex(pass.key),
-      writerKey: hex(pass.writerKey),
-      writable: pass.writable
-    })
-  }
-}
-
 let pushChain = Promise.resolve()
 let pushPending = false
 
-// One push at a time so entries can't arrive out of order. A burst of updates
-// collapses into a single push, since each one reads the full list anyway
-function pushEntries() {
+// One push at a time so games can't arrive out of order. A burst of updates
+// collapses into a single push, since each one reads every full list anyway
+function pushGames() {
   if (pushPending) return
   pushPending = true
   pushChain = pushChain.then(async () => {
     pushPending = false
     try {
-      sendSession()
-      const records = await pass.list().toArray()
-      const entries = records.map(({ key, value, file }) => ({
-        key,
-        value,
-        hasFile: !!file
-      }))
-      send({ type: 'entries', entries })
+      const list = []
+      for (const [id, { pass }] of games) {
+        const records = await pass.list().toArray()
+        const entries = records.map(({ key, value, file }) => ({
+          key,
+          value,
+          hasFile: !!file
+        }))
+        list.push({ id, writerKey: hex(pass.writerKey), writable: pass.writable, entries })
+      }
+      send({ type: 'games', games: list })
     } catch (err) {
-      sendError('entries', err)
+      sendError('games', err)
     }
   })
 }
 
-function requirePass() {
-  if (!pass) throw new Error('No vault open')
-  return pass
+function requireGame(id) {
+  const game = games.get(id)
+  if (!game) throw new Error('Unknown game')
+  return game.pass
+}
+
+function addGame(pass, passStore) {
+  const id = hex(pass.key)
+  games.set(id, { pass, store: passStore })
+  pass.on('update', pushGames)
+  pushGames()
+  return id
+}
+
+function removeGame(id) {
+  const game = games.get(id)
+  game?.pass.off('update', pushGames)
+  games.delete(id)
+  pushGames()
+}
+
+async function closeVault(pass, passStore) {
+  await pass?.close().catch(() => {})
+  await passStore.close().catch(() => {})
 }
 
 async function openVault(dirname) {
@@ -100,45 +110,54 @@ async function openVault(dirname) {
   try {
     await opened.ready()
   } catch (err) {
-    await opened.close().catch(() => {})
-    await openedStore.close().catch(() => {})
+    await closeVault(opened, openedStore)
     throw err
   }
-  passStore = openedStore
-  pass = opened
-  pass.on('update', pushEntries)
-  pushEntries()
+  return addGame(opened, openedStore)
 }
 
-// A device has no vault until it hosts or pairs, because pairing can't join one
-// that already booted. Later launches reopen whichever vault the pointer names
+// One broken vault must not take the other games down with it
 async function boot() {
-  await vaultPointer.ready()
-  if (vaultPointer.length === 0) return sendSession()
-  await openVault(b4a.toString(await vaultPointer.get(vaultPointer.length - 1)))
+  await vaultDirs.ready()
+  const dirnames = new Set()
+  for (let i = 0; i < vaultDirs.length; i++) {
+    dirnames.add(b4a.toString(await vaultDirs.get(i)))
+  }
+  for (const dirname of dirnames) {
+    await openVault(dirname).catch((err) => sendError('openGame', err))
+  }
+  pushGames()
 }
 
 const vaultReady = boot()
-vaultReady.catch((err) => {
-  sendError('boot', err)
-  sendSession()
-})
+vaultReady.catch((err) => sendError('boot', err))
 
-async function host() {
-  if (activePairer) throw new Error('Pairing in progress')
-  if (pass) return sendSession()
-  await openVault(HOST_VAULT)
-  await vaultPointer.append(b4a.from(HOST_VAULT))
+async function createGame({ ref, name, playerName }) {
+  const dirname = `game-${Date.now()}`
+  const id = await openVault(dirname)
+  const { pass, store: passStore } = games.get(id)
+  try {
+    await pass.add(
+      GAME_KEY,
+      JSON.stringify({ name, host: playerName, hostWriterKey: hex(pass.writerKey) })
+    )
+    await vaultDirs.append(b4a.from(dirname))
+    send({ type: 'gameCreated', ref, id, invite: await pass.createInvite({ readOnly: false }) })
+  } catch (err) {
+    removeGame(id)
+    await closeVault(pass, passStore)
+    throw err
+  }
 }
 
-async function pair(invite) {
-  if (activePairer) throw new Error('Pairing already in progress')
+async function join(invite) {
+  if (activePairer) throw new Error('Already joining a game')
 
-  const dirname = `autopass-${Date.now()}`
+  const dirname = `game-${Date.now()}`
   const pairedStore = new Corestore(path.join(pear.storage, dirname))
   const pairer = Autopass.pair(pairedStore, invite)
   activePairer = pairer
-  sendSession()
+  send({ type: 'joining', active: true })
 
   let timedOut = false
   let paired = null
@@ -154,32 +173,26 @@ async function pair(invite) {
       pairer.ready().then(() => new Promise(() => {}))
     ])
     await paired.ready()
-    await vaultPointer.append(b4a.from(dirname))
+    if (games.has(hex(paired.key))) throw new Error('You are already in this game')
+    await vaultDirs.append(b4a.from(dirname))
   } catch (err) {
     await (paired ?? pairer.pass)?.close().catch(() => {})
     await pairer.close().catch(() => {})
     await pairedStore.close().catch(() => {})
-    throw timedOut ? new Error('Pairing timed out') : err
+    throw timedOut ? new Error('Joining timed out') : err
   } finally {
     clearTimeout(timeout)
     activePairer = null
-    sendSession()
+    send({ type: 'joining', active: false })
   }
 
-  const previous = pass
-  const previousStore = passStore
-  previous?.off('update', pushEntries)
-  pass = paired
-  passStore = pairedStore
-  pass.on('update', pushEntries)
-  pushEntries()
+  addGame(paired, pairedStore)
 
-  // The new vault is already live, so a failure here must not read as a failed pair
+  // The game is already live, so a failure here must not read as a failed join
   try {
-    await previous?.close()
-    await previousStore?.close()
+    await paired.add(`${PLAYER_PREFIX}${hex(paired.writerKey)}`, JSON.stringify({ name: 'Friend' }))
   } catch (err) {
-    sendError('closeVault', err)
+    sendError('addPlayer', err)
   }
 }
 
@@ -201,8 +214,10 @@ pear.on('minver-required', () => send({ type: 'update', status: 'incompatible' }
 goodbye(async () => {
   await vaultReady.catch(() => {})
   await activePairer?.close().catch(() => {})
-  await pass?.close()
-  await passStore?.close()
+  for (const { pass, store: passStore } of games.values()) {
+    await pass.close()
+    await passStore.close()
+  }
   await swarm.destroy()
   await pear.close()
   await store.close()
@@ -210,32 +225,27 @@ goodbye(async () => {
 
 async function handle(message) {
   switch (message.type) {
-    case 'host':
-      await host()
+    case 'createGame':
+      await createGame(message)
       break
     case 'add': {
       const file = message.file ? b4a.from(message.file, 'base64') : undefined
-      await requirePass().add(message.key, message.value, file)
+      await requireGame(message.gameId).add(message.key, message.value, file)
       break
     }
     case 'remove':
-      await requirePass().remove(message.key)
+      await requireGame(message.gameId).remove(message.key)
       break
     case 'getFile': {
-      const vault = requirePass()
+      const vault = requireGame(message.gameId)
       await vault.base.update()
       const record = await vault.get(message.key)
       const file = record?.file ? b4a.toString(record.file, 'base64') : null
-      send({ type: 'file', key: message.key, data: file })
+      send({ type: 'file', gameId: message.gameId, key: message.key, data: file })
       break
     }
-    case 'createInvite': {
-      const readOnly = !!message.readOnly
-      send({ type: 'invite', invite: await requirePass().createInvite({ readOnly }), readOnly })
-      break
-    }
-    case 'pair':
-      await pair(message.invite)
+    case 'join':
+      await join(message.invite)
       break
     case 'applyUpdate':
       try {
@@ -264,8 +274,8 @@ pipe.on('data', (data) => {
 
   const run = () => handle(message).catch((err) => sendError(message.type, err))
 
-  // Requests run in arrival order so a read sees earlier writes. Pairing can take
+  // Requests run in arrival order so a read sees earlier writes. Joining can take
   // minutes and would block everything behind it, so it only waits for earlier requests and nothing queues behind it
-  if (message.type === 'pair') requestChain.then(run)
+  if (message.type === 'join') requestChain.then(run)
   else requestChain = requestChain.then(run)
 })
