@@ -50,7 +50,7 @@ export function CardForm() {
               onChangeText={setName}
               placeholder='Card name'
               placeholderTextColor={theme.colors.textMuted}
-              style={styles.input}
+              style={styles.input(name.length === 0)}
               value={name}
             />
           </View>
@@ -62,7 +62,7 @@ export function CardForm() {
               onChangeText={(text) => setPoints(text.replace(/[^0-9]/g, ''))}
               placeholder={`0–${MAX_POINTS}`}
               placeholderTextColor={theme.colors.textMuted}
-              style={[styles.input, styles.pointsInput(points !== '' && !validPoints)]}
+              style={[styles.input(points.length === 0), styles.pointsInput(points !== '' && !validPoints)]}
               value={points}
             />
           </View>
@@ -160,7 +160,7 @@ const styles = StyleSheet.create((theme, rt) => ({
     fontSize: theme.fontSizes.sm,
     fontWeight: theme.fontWeights.semibold
   },
-  input: {
+  input: (isEmpty: boolean) => ({
     height: theme.sizes.input,
     paddingHorizontal: theme.spacing.sm,
     borderWidth: theme.borderWidths.sm,
@@ -168,8 +168,9 @@ const styles = StyleSheet.create((theme, rt) => ({
     borderRadius: theme.radii.lg,
     backgroundColor: theme.colors.input,
     color: theme.colors.text,
-    fontSize: theme.fontSizes.md
-  },
+    // Smaller size only while the placeholder is showing
+    fontSize: isEmpty ? theme.fontSizes.sm : theme.fontSizes.md
+  }),
   pointsInput: (invalid: boolean) => ({
     borderColor: invalid ? theme.colors.primary : theme.colors.points,
     color: theme.colors.points,

@@ -9,6 +9,9 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 import { NewGameRoutes } from '@/navigation/routes'
 import { NewGameStackParamList } from '@/navigation/types/navigation'
 
+const GAME_NAME_PLACEHOLDER = 'Choose your game name'
+const PLAYER_NAME_PLACEHOLDER = 'Pick your name on the game'
+
 export function NewGame() {
   const { theme } = useUnistyles()
   const navigation =
@@ -44,18 +47,18 @@ export function NewGame() {
         <Text style={styles.label}>Game name</Text>
         <TextInput
           onChangeText={setGameName}
-          placeholder='Five-a-side legends'
+          placeholder={GAME_NAME_PLACEHOLDER}
           placeholderTextColor={theme.colors.textMuted}
-          style={styles.input}
+          style={styles.input(gameName.length === 0)}
           value={gameName}
         />
 
         <Text style={styles.label}>Your name in this game</Text>
         <TextInput
           onChangeText={setPlayerName}
-          placeholder='Your name'
+          placeholder={PLAYER_NAME_PLACEHOLDER}
           placeholderTextColor={theme.colors.textMuted}
-          style={styles.input}
+          style={styles.input(playerName.length === 0)}
           value={playerName}
         />
 
@@ -95,7 +98,7 @@ const styles = StyleSheet.create((theme, rt) => ({
     fontSize: theme.fontSizes.sm,
     fontWeight: theme.fontWeights.semibold
   },
-  input: {
+  input: (isEmpty: boolean) => ({
     height: theme.sizes.input,
     paddingHorizontal: theme.spacing.sm,
     borderWidth: theme.borderWidths.sm,
@@ -104,8 +107,8 @@ const styles = StyleSheet.create((theme, rt) => ({
     backgroundColor: theme.colors.surface,
     color: theme.colors.text,
     fontFamily: theme.fonts.body,
-    fontSize: theme.fontSizes.md
-  },
+    fontSize: isEmpty ? theme.fontSizes.sm : theme.fontSizes.md
+  }),
   button: (pressed: boolean, enabled: boolean) => ({
     marginTop: theme.spacing.md,
     alignItems: 'center',

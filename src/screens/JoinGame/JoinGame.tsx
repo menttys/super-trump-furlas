@@ -70,7 +70,7 @@ export function JoinGame() {
           onChangeText={setInvite}
           placeholder='Paste invite'
           placeholderTextColor={theme.colors.textMuted}
-          style={styles.input}
+          style={styles.input(invite.length === 0)}
           value={invite}
         />
 
@@ -80,7 +80,7 @@ export function JoinGame() {
           onSubmitEditing={join}
           placeholder='Your name'
           placeholderTextColor={theme.colors.textMuted}
-          style={styles.input}
+          style={styles.input(playerName.length === 0)}
           value={playerName}
         />
 
@@ -131,7 +131,7 @@ const styles = StyleSheet.create((theme, rt) => ({
     fontSize: theme.fontSizes.sm,
     fontWeight: theme.fontWeights.semibold
   },
-  input: {
+  input: (isEmpty: boolean) => ({
     height: theme.sizes.input,
     paddingHorizontal: theme.spacing.sm,
     borderWidth: theme.borderWidths.sm,
@@ -140,8 +140,9 @@ const styles = StyleSheet.create((theme, rt) => ({
     backgroundColor: theme.colors.surface,
     color: theme.colors.text,
     fontFamily: theme.fonts.body,
-    fontSize: theme.fontSizes.md
-  },
+    // Smaller size only while the placeholder is showing
+    fontSize: isEmpty ? theme.fontSizes.sm : theme.fontSizes.md
+  }),
   error: {
     color: theme.colors.primary,
     fontFamily: theme.fonts.body,
