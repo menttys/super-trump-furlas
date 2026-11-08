@@ -4,9 +4,17 @@ import { useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { create } from 'zustand'
 import { reloadAppAsync } from 'expo-modules-core'
+// PearRuntime is used to run the worker bundle in a separate process.
 import PearRuntime from 'pear-mobile'
+// This hook manages the worker process and communication with it via a framed stream pipe to map data back.
 import FramedStream from 'framed-stream'
+// buffer to array 
 import b4a from 'b4a'
+
+// Cold app start: a new worklet starts, using the bundle that’s built into the app.
+// Fast Refresh (saving a file in dev): no new worklet. The existing pipe is reused. If the bundle changed, you see “Worker bundle changed, relaunch the app to run it”.
+// Changing worker code: you need to rebuild the bundle, then fully relaunch the app.
+// A screen re - rendering or remounting: nothing happens to the worker.
 
 import bundle from '../worker.bundle.js'
 import { version, upgrade, name, productName } from '../../package.json'
@@ -78,6 +86,8 @@ const TOAST_MESSAGES: Record<AckAction, { done?: string; error: string }> = {
 // stopped through pear-mobile. Starting a second one fails with "File descriptor could not be
 // locked", and Fast Refresh re-runs this module when it or an import changes (package.json, the
 // worker bundle), so the pipe lives on globalThis to outlast those re-runs
+// DEV MODE ONLY PROBLEM
+// if we want it to update we could use REF
 const shared = globalThis as typeof globalThis & {
   __workerPipe?: { pipe: FramedStream; bundle: unknown }
 }
@@ -89,6 +99,8 @@ function getPipe() {
     }
     return shared.__workerPipe.pipe
   }
+
+  // Start the worker bundle and create the IPC (inter process communication) pipe
   const IPC = PearRuntime.run('/worker.bundle', bundle, [
     (!__DEV__).toString(),
     version,
@@ -119,6 +131,10 @@ let activePipe: FramedStream | null = null
 let toastId = 0
 
 function trackedRequest(request: WorkerRequest) {
+  console.log('__________')
+  console.log('Tracked request:', request)
+  console.log('__________')
+
   if (request.type !== 'add' && request.type !== 'remove' && request.type !== 'leaveGame') {
     return null
   }
@@ -183,7 +199,11 @@ function startWorker() {
   activePipe = pipe
   const { setState } = useWorker
 
+  console.log('Starting worker with pipe:', pipe)
+
   const onData = (data: Uint8Array) => {
+    console.log('Received data from worker:', data)
+    console.log('Data as string:', JSON.parse(b4a.toString(data)))
     let message
     try {
       message = JSON.parse(b4a.toString(data))

@@ -1,4 +1,5 @@
 const PearRuntime = require('pear-mobile') // pear-runtime on desktop; pear-mobile on mobile
+// lib that allows peer-to-peer networking using finding peers in the network
 const Hyperswarm = require('hyperswarm')
 const Corestore = require('corestore')
 const goodbye = require('graceful-goodbye')
@@ -58,6 +59,7 @@ let activePairer = null
 
 const hex = (buffer) => b4a.toString(buffer, 'hex')
 const isHost = (pass) => b4a.equals(pass.key, pass.writerKey)
+
 // Tells the other side a code check is done, so both can move on together. Autopass records carry
 // no author, so this only paces the flow: trust stays in each device's local `confirmed` flag
 const confirmKey = (side, writerKey) => `${CONFIRM_PREFIX}${side}:${writerKey}`
@@ -69,6 +71,7 @@ const localStatePath = () => path.join(pear.storage, 'local-state.json')
 function readLocalState() {
   try {
     const state = JSON.parse(b4a.toString(fs.readFileSync(localStatePath())))
+    console.log('[worker] read local state:', state)
     return { confirmed: {}, compromised: {}, left: [], ...state }
   } catch {
     return { confirmed: {}, compromised: {}, left: [] }
@@ -77,6 +80,7 @@ function readLocalState() {
 
 function updateLocalState(change) {
   const state = readLocalState()
+  console.log('[worker] updating local state with change:', change)
   change(state)
   fs.mkdirSync(pear.storage, { recursive: true })
   fs.writeFileSync(localStatePath(), JSON.stringify(state))
