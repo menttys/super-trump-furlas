@@ -4,7 +4,6 @@ import type { StyleProp, ViewStyle } from 'react-native'
 import { StyleSheet } from 'react-native-unistyles'
 
 type CardPhotoProps = {
-  // Person placeholder photo; off renders plain stripes, for cards too small to carry the icon
   icon?: boolean
   style?: StyleProp<ViewStyle>
   children?: ReactNode

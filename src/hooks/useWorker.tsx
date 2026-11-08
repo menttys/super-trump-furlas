@@ -131,10 +131,6 @@ let activePipe: FramedStream | null = null
 let toastId = 0
 
 function trackedRequest(request: WorkerRequest) {
-  console.log('__________')
-  console.log('Tracked request:', request)
-  console.log('__________')
-
   if (request.type !== 'add' && request.type !== 'remove' && request.type !== 'leaveGame') {
     return null
   }
