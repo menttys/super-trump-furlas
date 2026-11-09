@@ -198,7 +198,7 @@ const styles = StyleSheet.create((theme, rt) => ({
     gap: theme.spacing.lg,
     paddingHorizontal: theme.spacing.md,
     paddingTop: rt.insets.top + theme.spacing.md,
-    paddingBottom: theme.sizes.tabBar + theme.spacing.md
+    paddingBottom: theme.spacing.md
   },
   muted: {
     color: theme.colors.textMuted,

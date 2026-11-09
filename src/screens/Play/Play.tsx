@@ -2,7 +2,7 @@ import { useNavigation, useRoute } from '@react-navigation/native'
 import type { NavigationProp, RouteProp } from '@react-navigation/native'
 import { LinearGradient } from 'expo-linear-gradient'
 import { StatusBar } from 'expo-status-bar'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Animated,
   Easing,
@@ -59,14 +59,18 @@ export function Play() {
   // finished when the game was opened were revealed before, so they are skipped.
   const completed = play?.results.length
   const revealed = useRef<number | null>(null)
-
-  useEffect(() => {
+  const [, setRevealedTick] = useState(0)
+  // A layout effect navigates before the next round is painted, so it never flashes up first
+  useLayoutEffect(() => {
     if (completed === undefined) return
     const seen = revealed.current
     revealed.current = completed
     if (seen === null || completed <= seen) return
     navigation.navigate(GamesRoutes.REVEAL, { gameId: params.gameId, round: completed })
+    setRevealedTick((tick) => tick + 1)
   }, [completed, navigation, params.gameId])
+  // A result nobody has seen yet: render nothing of the next round until the reveal opens
+  const revealPending = completed !== undefined && revealed.current !== null && completed > revealed.current
 
   // The follower is told calmly when the leader switches the stat they are already looking at
   const seenStat = useRef<{ round: number; id: string } | null>(null)
@@ -136,6 +140,15 @@ export function Play() {
         })
       })
     })
+  }
+
+  if (revealPending) {
+    return (
+      <LinearGradient
+        colors={[theme.colors.gradientStart, theme.colors.gradientEnd]}
+        style={styles.container}
+      />
+    )
   }
 
   if (!game || !play) {
