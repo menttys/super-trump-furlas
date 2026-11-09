@@ -73,21 +73,31 @@ export function GameOver() {
       </View>
 
       <ScrollView contentContainerStyle={styles.rounds} style={styles.scroll}>
-        {play.results.map(({ round, mine, theirs, outcome }) => (
+        {play.results.map(({ round, mine, theirs, outcome, stat, leader, myValue, theirValue }) => (
           <View key={round} style={styles.row(outcome)}>
-            <Text style={styles.rowRound}>R{round}</Text>
+            <View style={styles.rowRoundBox}>
+              <Text style={styles.rowRound}>
+                R{round}
+                {stat ? ` · ${stat.abbr}` : ''}
+              </Text>
+              {leader ? (
+                <Text style={styles.rowLeader(leader)}>
+                  {leader === 'me' ? 'You led' : `${opponentName} led`}
+                </Text>
+              ) : null}
+            </View>
             <Text numberOfLines={1} style={styles.rowName}>
               {mine?.name ?? '?'}
             </Text>
             <Text style={styles.rowPoints(outcome === 'win' ? 'me' : 'none')}>
-              {mine?.points ?? '–'}
+              {mine ? myValue : '–'}
             </Text>
             <Text style={styles.rowVs}>vs</Text>
             <Text numberOfLines={1} style={[styles.rowName, styles.rowTheirName]}>
               {theirs?.name ?? opponentName}
             </Text>
             <Text style={styles.rowPoints(outcome === 'loss' ? 'them' : 'none')}>
-              {theirs?.points ?? '–'}
+              {theirs ? theirValue : '–'}
             </Text>
           </View>
         ))}
@@ -97,6 +107,13 @@ export function GameOver() {
 }
 
 const styles = StyleSheet.create((theme, rt) => ({
+  rowRoundBox: {
+    minWidth: 56
+  },
+  rowLeader: (leader: 'me' | 'opponent') => ({
+    color: leader === 'me' ? theme.colors.primary : theme.colors.opponent,
+    fontSize: 10
+  }),
   container: {
     flex: 1,
     gap: theme.spacing.lg,

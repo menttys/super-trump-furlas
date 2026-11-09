@@ -83,8 +83,9 @@ export function Reveal() {
   }
 
   const opponentName = play.opponent ?? 'Opponent'
-  const myPoints = result.mine?.points ?? 0
-  const theirPoints = result.theirs?.points ?? 0
+  const myPoints = result.myValue
+  const theirPoints = result.theirValue
+  const stat = result.stat
 
   const kicker =
     result.outcome === 'win'
@@ -148,8 +149,10 @@ export function Reveal() {
                 <Text numberOfLines={1} style={styles.cardName}>
                   {card?.name ?? '?'}
                 </Text>
-                <Text style={styles.overall}>OVERALL</Text>
-                <Text style={styles.cardPoints(won)}>{card?.points ?? '–'}</Text>
+                <Text style={styles.overall}>{(stat?.name ?? 'Overall').toUpperCase()}</Text>
+                <Text style={styles.cardPoints(won)}>
+                  {card ? (mine ? myPoints : theirPoints) : '–'}
+                </Text>
               </View>
               {won ? (
                 <Animated.View
@@ -191,6 +194,17 @@ export function Reveal() {
         </View>
       </View>
 
+      {stat ? (
+        <View style={styles.statPill}>
+          <Text style={styles.statPillText}>
+            {stat.lowerWins ? '↓' : '↑'} {stat.name} · {stat.lowerWins ? 'lower' : 'higher'} wins
+          </Text>
+          <Text style={styles.statWho}>
+            {result.leader === 'me' ? 'You' : opponentName} chose the stat this round
+          </Text>
+        </View>
+      ) : null}
+
       <Animated.View style={[styles.verdict, { opacity: verdict }]}>
         <Text style={styles.kicker}>{kicker}</Text>
         <Text style={styles.headline}>{headline}</Text>
@@ -227,6 +241,26 @@ const styles = StyleSheet.create((theme, rt) => ({
     paddingHorizontal: theme.spacing.md,
     paddingTop: rt.insets.top + theme.spacing.md,
     paddingBottom: theme.sizes.tabBar + theme.spacing.md
+  },
+  statPill: {
+    alignItems: 'center',
+    gap: 4
+  },
+  statPillText: {
+    overflow: 'hidden',
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: 6,
+    borderWidth: theme.borderWidths.sm,
+    borderColor: theme.colors.drawBorder,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.drawSoft,
+    color: theme.colors.points,
+    fontSize: theme.fontSizes.sm,
+    fontWeight: theme.fontWeights.semibold
+  },
+  statWho: {
+    color: theme.colors.textMuted,
+    fontSize: theme.fontSizes.xs
   },
   muted: {
     color: theme.colors.textMuted,

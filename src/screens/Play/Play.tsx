@@ -69,13 +69,21 @@ export function Play() {
     id: string
     name: string
     points: number
+    values?: Record<string, number>
+    overall?: number
     from: { x: number; y: number; width: number; height: number }
     to: { x: number; y: number; width: number; height: number }
   } | null>(null)
 
-  const pick = (card: { id: string; name: string; points: number }) => {
+  const pick = (card: {
+    id: string
+    name: string
+    points: number
+    values?: Record<string, number>
+    overall?: number
+  }) => {
     // A follower can't choose before the lead is in: they need to know the stat
-    if (!game?.writable || card.id === selectedId || (custom && !iLead && !play.stat)) return
+    if (!game?.writable || card.id === selectedId || (custom && !iLead && !play?.stat)) return
     setSelectedId(card.id)
     const slot = cardRefs.current.get(card.id)
     const target = previewRef.current
@@ -88,6 +96,8 @@ export function Play() {
           id: card.id,
           name: card.name,
           points: card.points,
+          values: card.values,
+          overall: card.overall,
           from: { x: sx, y: sy, width: sw, height: sh },
           to: { x: tx, y: ty, width: tw, height: th }
         })
@@ -127,8 +137,11 @@ export function Play() {
     : iLead
       ? (chips.find(({ id }) => id === (play.statId ?? chosenStatId)) ?? chips[0])
       : play.stat
-  const statValue = (card: { points: number; values?: Record<string, number>; overall?: number }) =>
-    activeStat ? valueOf(card as never, activeStat.id) : card.points
+  const statValue = (card: {
+    points: number
+    values?: Record<string, number>
+    overall?: number
+  }) => (activeStat ? valueOf(card as never, activeStat.id) : card.points)
   const opponentLabel = play.opponent ?? 'Your opponent'
   const selected = play.hand.find(({ id }) => id === selectedId)
   // Values leave the hand slot for the big card once picked; the big card shows them after landing
@@ -167,17 +180,31 @@ export function Play() {
     setSelectedId(null)
   }
 
+  const statName = activeStat?.name
+  const waitingForLead = custom && !iLead && !play.stat
   const status = play.locked
     ? 'Both cards are in'
-    : play.opponentPicked
-      ? `${opponentName} has chosen`
-      : `${opponentName} is choosing…`
+    : custom && iLead
+      ? confirmed
+        ? `${opponentName} sees ${statName}`
+        : `${opponentName} is waiting for your lead`
+      : waitingForLead
+        ? `${opponentName} is choosing the stat…`
+        : play.opponentPicked
+          ? `${opponentName} sealed a card and is playing ${statName ?? ''}`.trim()
+          : `${opponentName} is choosing…`
 
   const statusDetail = play.locked
     ? 'Your picks are sealed for this round.'
-    : play.opponentPicked
-      ? 'Pick a card and press Ready.'
-      : 'No rush. Your pick is saved even if they go offline.'
+    : custom && iLead
+      ? confirmed
+        ? `They are picking a card to beat yours on ${statName}…`
+        : 'They only see the stat you choose, never your card.'
+      : waitingForLead
+        ? 'No rush. The stat shows up here when they play.'
+        : play.opponentPicked
+          ? 'Pick a card and press Ready.'
+          : 'No rush. Your pick is saved even if they go offline.'
 
   return (
     <LinearGradient
@@ -191,6 +218,12 @@ export function Play() {
         <View style={styles.header}>
           <Text style={styles.round}>
             Round {play.round} <Text style={styles.roundOf}>of {play.hand.length}</Text>
+            {custom ? (
+              <Text style={styles.leadTag(iLead)}>
+                {'\n'}
+                {iLead ? 'Your lead' : `${opponentLabel}'s lead`}
+              </Text>
+            ) : null}
           </Text>
           <Text style={styles.score}>
             You{' '}
@@ -208,6 +241,32 @@ export function Play() {
           </View>
         </View>
 
+        {custom && iLead ? (
+          <View style={styles.stepBlock}>
+            <Text style={styles.step}>1 · Choose the stat to play</Text>
+            <View style={styles.chips}>
+              {chips.map((chip) => (
+                <Pressable
+                  accessibilityLabel={`Play ${chip.name}`}
+                  disabled={confirmed || play.locked}
+                  key={chip.id}
+                  onPress={() => setChosenStatId(chip.id)}
+                  style={styles.chip(chip.id === activeStat?.id, confirmed || play.locked)}
+                >
+                  <Text style={styles.chipAbbr(chip.id === activeStat?.id)}>{chip.abbr}</Text>
+                  <Text style={styles.chipName}>{chip.name}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <Text style={styles.step}>2 · Choose your card</Text>
+          </View>
+        ) : custom && play.stat ? (
+          <Text style={styles.step}>
+            Pick the card with the {play.stat.lowerWins ? 'lowest' : 'best'} {play.stat.name} (
+            {play.stat.lowerWins ? 'lower' : 'higher'} wins)
+          </Text>
+        ) : null}
+
         <View style={styles.preview}>
           <View
             ref={previewRef}
@@ -216,20 +275,24 @@ export function Play() {
             <CardPhoto style={styles.photo} />
             <View style={styles.cardFooter}>
               <View style={styles.cardInfo}>
-                <Text style={styles.overall}>OVERALL</Text>
+                <Text style={styles.overall}>{(activeStat?.name ?? 'Overall').toUpperCase()}</Text>
                 <Text numberOfLines={1} style={styles.cardName}>
                   {selected ? (arrived ? selected.name : '') : 'Pick a card'}
                 </Text>
               </View>
               <Text style={styles.cardPoints}>
-                {selected ? (arrived ? selected.points : '') : '–'}
+                {selected ? (arrived ? statValue(selected) : '') : '–'}
               </Text>
             </View>
           </View>
         </View>
 
         <View style={styles.bottom}>
-          <Text style={styles.handLabel}>Your hand · used cards are greyed out</Text>
+          <Text style={styles.handLabel}>
+            {activeStat
+              ? `Your hand · showing ${activeStat.name}`
+              : 'Your hand · used cards are greyed out'}
+          </Text>
           {play.hand.length === 0 ? (
             <Text style={styles.muted}>You have no cards in this game yet</Text>
           ) : (
@@ -239,7 +302,7 @@ export function Play() {
                 const used = usedRound !== undefined
                 return (
                   <Pressable
-                    disabled={used || play.locked}
+                    disabled={used || play.locked || waitingForLead}
                     key={card.id}
                     onPress={() => pick(card)}
                     ref={(node) => {
@@ -258,7 +321,7 @@ export function Play() {
                         {card.name}
                       </Text>
                       <Text style={styles.handPoints(used)}>
-                        {used ? `R${usedRound}` : card.points}
+                        {used ? `R${usedRound}` : statValue(card)}
                       </Text>
                     </View>
                   </Pressable>
@@ -292,18 +355,25 @@ export function Play() {
             <Text style={styles.muted}>Viewer · you can only watch this game</Text>
           ) : confirmed && waitingForOpponent ? (
             <Pressable onPress={unselect} style={styles.secondary}>
-              <Text style={styles.secondaryText}>Waiting for {opponentName} · Change pick</Text>
+              <Text style={styles.secondaryText}>
+                Waiting for {opponentName} ·{' '}
+                {custom && iLead ? 'Change stat or card' : 'Change pick'}
+              </Text>
             </Pressable>
           ) : (
             <Pressable
-              disabled={!selected || play.locked || confirmed}
+              disabled={!selected || play.locked || confirmed || waitingForLead}
               onPress={ready}
               style={({ pressed }) =>
                 styles.button(pressed, !!selected && !play.locked && !confirmed)
               }
             >
               <Text style={styles.buttonText(!!selected && !play.locked && !confirmed)}>
-                {play.locked ? 'Locked in' : 'Ready'}
+                {play.locked
+                  ? 'Locked in'
+                  : custom && iLead && statName
+                    ? `Play ${statName} · Ready`
+                    : 'Ready'}
               </Text>
             </Pressable>
           )}
@@ -347,7 +417,7 @@ export function Play() {
           <Text numberOfLines={1} style={styles.handName(false)}>
             {flight.name}
           </Text>
-          <Text style={styles.handPoints(false)}>{flight.points}</Text>
+          <Text style={styles.handPoints(false)}>{statValue(flight)}</Text>
         </Animated.View>
       ) : null}
     </LinearGradient>
@@ -396,6 +466,43 @@ const styles = StyleSheet.create((theme, rt) => ({
     fontFamily: theme.fonts.display,
     fontSize: theme.fontSizes.lg,
     fontWeight: theme.fontWeights.bold
+  },
+  leadTag: (mine: boolean) => ({
+    color: mine ? theme.colors.primary : theme.colors.opponent,
+    fontSize: theme.fontSizes.sm,
+    fontWeight: theme.fontWeights.semibold
+  }),
+  stepBlock: {
+    gap: theme.spacing.xs
+  },
+  step: {
+    color: theme.colors.text,
+    fontSize: theme.fontSizes.sm,
+    fontWeight: theme.fontWeights.bold
+  },
+  chips: {
+    flexDirection: 'row',
+    gap: 6
+  },
+  chip: (selected: boolean, disabled: boolean) => ({
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: theme.spacing.xs,
+    borderWidth: selected ? theme.borderWidths.md : theme.borderWidths.sm,
+    borderColor: selected ? theme.colors.points : theme.colors.border,
+    borderRadius: theme.radii.md,
+    backgroundColor: selected ? theme.colors.drawSoft : theme.colors.surface,
+    opacity: disabled && !selected ? 0.5 : 1
+  }),
+  chipAbbr: (selected: boolean) => ({
+    color: selected ? theme.colors.points : theme.colors.text,
+    fontFamily: theme.fonts.mono,
+    fontSize: theme.fontSizes.sm,
+    fontWeight: theme.fontWeights.bold
+  }),
+  chipName: {
+    color: theme.colors.textMuted,
+    fontSize: 10
   },
   muted: {
     color: theme.colors.textMuted,
