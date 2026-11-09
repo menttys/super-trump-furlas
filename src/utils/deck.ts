@@ -12,6 +12,12 @@ export function cardKey(id: string) {
   return `${CARD_PREFIX}${id}`
 }
 
+function parseValues(value: unknown): Record<string, number> | null {
+  if (!value || typeof value !== 'object') return null
+  const entries = Object.entries(value).filter(([, v]) => typeof v === 'number')
+  return Object.fromEntries(entries) as Record<string, number>
+}
+
 // Vault records come from another device, so a bad one is skipped. Two players adding the last
 // card at once can overshoot, so each player keeps their first HALF_DECK cards by id
 export function toDeck(entries: Entry[]): DeckCard[] {
@@ -26,7 +32,14 @@ export function toDeck(entries: Entry[]): DeckCard[] {
         typeof card.name === 'string' &&
         typeof card.points === 'number'
       ) {
-        cards.push({ id: card.id, name: card.name, points: card.points, author: card.author })
+        const values = parseValues(card.values)
+        cards.push({
+          id: card.id,
+          name: card.name,
+          points: card.points,
+          author: card.author,
+          ...(values && typeof card.overall === 'number' ? { values, overall: card.overall } : {})
+        })
       }
     } catch {
       // ignore

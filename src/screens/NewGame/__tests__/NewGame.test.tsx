@@ -15,10 +15,18 @@ describe('NewGame', () => {
 
     await fireEvent.changeText(screen.getByPlaceholderText('Choose your game name'), ' Derby ')
     await fireEvent.changeText(screen.getByPlaceholderText('Pick your name on the game'), 'Ann')
+    await fireEvent.changeText(screen.getByPlaceholderText('New stat, e.g. Passing'), 'Pace')
+    await fireEvent.press(screen.getByText('+ Add'))
+    await fireEvent.press(screen.getByText('↑ Higher wins'))
     await fireEvent.press(screen.getByText('Create game & invite'))
 
     expect(send).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'createGame', name: 'Derby', playerName: 'Ann' })
+      expect.objectContaining({
+        type: 'createGame',
+        name: 'Derby',
+        playerName: 'Ann',
+        stats: [{ id: 'pace', name: 'Pace', lowerWins: true }]
+      })
     )
     expect(navigation.navigate).toHaveBeenCalledWith(
       NewGameRoutes.INVITE,
@@ -26,11 +34,31 @@ describe('NewGame', () => {
     )
   })
 
-  it('does nothing until both names are filled', async () => {
+  it('rejects duplicate stats and stops offering Add at four', async () => {
+    mockWorker()
+    const screen = await render(<NewGame />)
+    const input = () => screen.getByPlaceholderText('New stat, e.g. Passing')
+
+    await fireEvent.changeText(input(), 'Pace')
+    await fireEvent.press(screen.getByText('+ Add'))
+    await fireEvent.changeText(input(), 'pace')
+    await fireEvent.press(screen.getByText('+ Add'))
+    expect(screen.getByText('That stat is already there')).toBeTruthy()
+
+    for (const name of ['Shooting', 'Passing', 'Defending']) {
+      await fireEvent.changeText(input(), name)
+      await fireEvent.press(screen.getByText('+ Add'))
+    }
+    expect(screen.queryByPlaceholderText('New stat, e.g. Passing')).toBeNull()
+    expect(screen.getByText('4 of 4 + Overall')).toBeTruthy()
+  })
+
+  it('does nothing until the names and a stat are filled', async () => {
     const send = mockWorker()
     const screen = await render(<NewGame />)
 
     await fireEvent.changeText(screen.getByPlaceholderText('Choose your game name'), 'Derby')
+    await fireEvent.changeText(screen.getByPlaceholderText('Pick your name on the game'), 'Ann')
     await fireEvent.press(screen.getByText('Create game & invite'))
 
     expect(send).not.toHaveBeenCalled()

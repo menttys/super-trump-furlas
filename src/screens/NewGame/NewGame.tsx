@@ -3,15 +3,18 @@ import { useNavigation } from '@react-navigation/native'
 import { LinearGradient } from 'expo-linear-gradient'
 import { StatusBar } from 'expo-status-bar'
 import { useState } from 'react'
-import { Pressable, ScrollView, Text, TextInput } from 'react-native'
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { useWorker } from '@/hooks/useWorker'
 import { NewGameRoutes } from '@/navigation/routes'
 import { NewGameStackParamList } from '@/navigation/types/navigation'
+import { MAX_STATS, MAX_STAT_NAME, statId, validateStatName } from '@/utils/stats'
+import type { StatDef } from '@/utils/stats'
 
 const GAME_NAME_PLACEHOLDER = 'Choose your game name'
 const PLAYER_NAME_PLACEHOLDER = 'Pick your name on the game'
+const STAT_PLACEHOLDER = 'New stat, e.g. Passing'
 
 export function NewGame() {
   const { theme } = useUnistyles()
@@ -20,13 +23,45 @@ export function NewGame() {
   const { send } = useWorker()
   const [gameName, setGameName] = useState('')
   const [playerName, setPlayerName] = useState('')
+  const [stats, setStats] = useState<StatDef[]>([])
+  const [draft, setDraft] = useState('')
+  const [statError, setStatError] = useState<string | null>(null)
 
-  const canCreate = gameName.trim().length > 0 && playerName.trim().length > 0
+  const canCreate = gameName.trim().length > 0 && playerName.trim().length > 0 && stats.length > 0
+
+  const addStat = () => {
+    const error = validateStatName(draft, stats)
+    setStatError(error)
+    if (error) return
+    setStats((current) => [
+      ...current,
+      { id: statId(draft, current), name: draft.trim(), lowerWins: false }
+    ])
+    setDraft('')
+  }
+
+  const renameStat = (id: string, name: string) => {
+    setStats((current) => current.map((stat) => (stat.id === id ? { ...stat, name } : stat)))
+  }
+
+  const toggleStat = (id: string) => {
+    setStats((current) =>
+      current.map((stat) => (stat.id === id ? { ...stat, lowerWins: !stat.lowerWins } : stat))
+    )
+  }
+
+  const removeStat = (id: string) => setStats((current) => current.filter((s) => s.id !== id))
 
   const create = () => {
     if (!canCreate) return
     const ref = `${Date.now()}`
-    send({ type: 'createGame', ref, name: gameName.trim(), playerName: playerName.trim() })
+    send({
+      type: 'createGame',
+      ref,
+      name: gameName.trim(),
+      playerName: playerName.trim(),
+      stats: stats.map((stat) => ({ ...stat, name: stat.name.trim() }))
+    })
     navigation.navigate(NewGameRoutes.INVITE, {
       gameName: gameName.trim(),
       playerName: playerName.trim(),
@@ -57,6 +92,77 @@ export function NewGame() {
           style={styles.input(gameName.length === 0)}
           value={gameName}
         />
+
+        <View style={styles.statsHeader}>
+          <Text style={styles.label}>Card stats</Text>
+          <Text style={styles.counter}>
+            {stats.length} of {MAX_STATS} + Overall
+          </Text>
+        </View>
+        <Text style={styles.helper}>
+          Type a name and tap Add, up to four stats. Each round, the leading player picks one to
+          play.
+        </Text>
+        <View style={styles.statsBox}>
+          {stats.map((stat, index) => (
+            <View key={stat.id} style={styles.statRow}>
+              <Text style={styles.badge}>{index + 1}</Text>
+              <TextInput
+                maxLength={MAX_STAT_NAME}
+                onChangeText={(text) => renameStat(stat.id, text)}
+                style={styles.statName}
+                value={stat.name}
+              />
+              <Pressable onPress={() => toggleStat(stat.id)} style={styles.pill}>
+                <Text style={styles.pillText}>
+                  {stat.lowerWins ? '↓ Lower wins' : '↑ Higher wins'}
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityLabel={`Remove ${stat.name}`}
+                onPress={() => removeStat(stat.id)}
+                style={styles.remove}
+              >
+                <Text style={styles.removeText}>✕</Text>
+              </Pressable>
+            </View>
+          ))}
+          {stats.length < MAX_STATS && (
+            <View style={styles.addBox}>
+              <View style={styles.addRow}>
+                <TextInput
+                  maxLength={MAX_STAT_NAME}
+                  onChangeText={(text) => {
+                    setDraft(text)
+                    setStatError(null)
+                  }}
+                  onSubmitEditing={addStat}
+                  placeholder={STAT_PLACEHOLDER}
+                  placeholderTextColor={theme.colors.textMuted}
+                  returnKeyType='done'
+                  style={styles.addInput}
+                  value={draft}
+                />
+                <Pressable
+                  disabled={draft.trim().length === 0}
+                  onPress={addStat}
+                  style={styles.addButton(draft.trim().length > 0)}
+                >
+                  <Text style={styles.addButtonText}>+ Add</Text>
+                </Pressable>
+              </View>
+              {statError && <Text style={styles.error}>{statError}</Text>}
+              <Text style={styles.helper}>{MAX_STATS - stats.length} more can be added</Text>
+            </View>
+          )}
+          <View style={styles.overall}>
+            <Text style={styles.overallCheck}>✓</Text>
+            <View style={styles.overallText}>
+              <Text style={styles.overallTitle}>Overall</Text>
+              <Text style={styles.overallSub}>Always on every card · can be played too</Text>
+            </View>
+          </View>
+        </View>
 
         <Text style={styles.label}>Your name in this game</Text>
         <TextInput
@@ -95,6 +201,138 @@ const styles = StyleSheet.create((theme, rt) => ({
     fontFamily: theme.fonts.display,
     fontSize: theme.fontSizes.xl,
     fontWeight: theme.fontWeights.bold
+  },
+  statsHeader: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between'
+  },
+  counter: {
+    color: theme.colors.textMuted,
+    fontSize: theme.fontSizes.sm
+  },
+  helper: {
+    color: theme.colors.textMuted,
+    fontSize: theme.fontSizes.xs
+  },
+  error: {
+    color: theme.colors.loss,
+    fontSize: theme.fontSizes.xs,
+    fontWeight: theme.fontWeights.semibold
+  },
+  statsBox: {
+    overflow: 'hidden',
+    borderWidth: theme.borderWidths.sm,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radii.xl,
+    backgroundColor: theme.colors.surface
+  },
+  statRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.xs,
+    padding: theme.spacing.xs,
+    borderBottomWidth: theme.borderWidths.sm,
+    borderBottomColor: theme.colors.border
+  },
+  badge: {
+    width: 28,
+    height: 28,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.surfaceRaised,
+    color: theme.colors.text,
+    fontWeight: theme.fontWeights.semibold,
+    lineHeight: 28,
+    textAlign: 'center'
+  },
+  statName: {
+    flex: 1,
+    color: theme.colors.text,
+    fontFamily: theme.fonts.body,
+    fontSize: theme.fontSizes.md,
+    fontWeight: theme.fontWeights.semibold
+  },
+  pill: {
+    paddingHorizontal: theme.spacing.xs,
+    paddingVertical: 6,
+    borderWidth: theme.borderWidths.sm,
+    borderColor: theme.colors.borderStrong,
+    borderRadius: theme.radii.pill
+  },
+  pillText: {
+    color: theme.colors.text,
+    fontSize: theme.fontSizes.xs,
+    fontWeight: theme.fontWeights.semibold
+  },
+  remove: {
+    width: theme.sizes.touchTarget,
+    height: theme.sizes.touchTarget,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  removeText: {
+    color: theme.colors.textMuted,
+    fontSize: theme.fontSizes.md
+  },
+  addBox: {
+    gap: 6,
+    padding: theme.spacing.xs
+  },
+  addRow: {
+    flexDirection: 'row',
+    gap: theme.spacing.xs
+  },
+  addInput: {
+    flex: 1,
+    height: theme.sizes.touchTarget,
+    paddingHorizontal: theme.spacing.sm,
+    borderWidth: theme.borderWidths.sm,
+    borderStyle: 'dashed',
+    borderColor: theme.colors.primary,
+    borderRadius: theme.radii.lg,
+    backgroundColor: theme.colors.input,
+    color: theme.colors.text,
+    fontSize: theme.fontSizes.sm
+  },
+  addButton: (enabled: boolean) => ({
+    justifyContent: 'center',
+    paddingHorizontal: theme.spacing.sm,
+    borderRadius: theme.radii.lg,
+    backgroundColor: enabled ? theme.colors.primary : theme.colors.surfaceRaised
+  }),
+  addButtonText: {
+    color: theme.colors.text,
+    fontSize: theme.fontSizes.sm,
+    fontWeight: theme.fontWeights.bold
+  },
+  overall: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.xs,
+    padding: theme.spacing.xs,
+    backgroundColor: 'rgba(245, 196, 81, 0.10)'
+  },
+  overallCheck: {
+    width: 28,
+    height: 28,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.points,
+    color: theme.colors.onPoints,
+    fontWeight: theme.fontWeights.bold,
+    lineHeight: 28,
+    textAlign: 'center'
+  },
+  overallText: {
+    flex: 1
+  },
+  overallTitle: {
+    color: theme.colors.points,
+    fontSize: theme.fontSizes.md,
+    fontWeight: theme.fontWeights.bold
+  },
+  overallSub: {
+    color: theme.colors.textSecondary,
+    fontSize: theme.fontSizes.xs
   },
   label: {
     marginTop: theme.spacing.xs,

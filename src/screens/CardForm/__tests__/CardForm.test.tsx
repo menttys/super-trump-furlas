@@ -1,7 +1,7 @@
 import { describe, expect, it, jest } from '@jest/globals'
 import { fireEvent, render } from '@testing-library/react-native'
 
-import { card, makeGame, mockWorker, navigation, route } from '../../__tests__/helpers'
+import { card, entry, makeGame, ME, mockWorker, navigation, route } from '../../__tests__/helpers'
 import { CardForm } from '../CardForm'
 import { DECK_SIZE } from '@/hooks/useGames'
 
@@ -17,6 +17,31 @@ const sentRef = (send: jest.Mock) => (send.mock.calls[0][0] as { ref: string }).
 
 describe('CardForm', () => {
   route.params = { gameId: 'game-1' }
+
+  it('asks for every custom stat and Overall, and saves them with the card', async () => {
+    const stats = [{ id: 'pace', name: 'Pace', lowerWins: false }]
+    const game = makeGame({
+      entries: [entry('game', { name: 'Derby', host: 'H', hostWriterKey: ME, stats })] as never
+    })
+    const send = mockWorker({ games: [game] })
+    const screen = await render(<CardForm />)
+
+    await fireEvent.changeText(screen.getByPlaceholderText('Card name'), 'Ace')
+    await fireEvent.changeText(screen.getByLabelText('Pace'), '84')
+    await fireEvent.press(screen.getByText('Add to deck'))
+    expect(send).not.toHaveBeenCalled()
+
+    await fireEvent.changeText(screen.getByLabelText('Overall'), '90')
+    await fireEvent.press(screen.getByText('Add to deck'))
+
+    const { value } = send.mock.calls[0][0] as { value: string }
+    expect(JSON.parse(value)).toMatchObject({
+      name: 'Ace',
+      values: { pace: 84 },
+      overall: 90,
+      points: 90
+    })
+  })
 
   it('stays open until the add is confirmed', async () => {
     const send = mockWorker({ games: [makeGame()] })

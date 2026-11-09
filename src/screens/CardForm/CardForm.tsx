@@ -9,7 +9,9 @@ import { useWorker } from '@/hooks/useWorker'
 import { RootRoutes } from '@/navigation/routes'
 import { RootStackParamList } from '@/navigation/types/navigation'
 import { cardKey, HALF_DECK, toDeck } from '@/utils/deck'
+import { toPlayState } from '@/utils/play'
 import { createRef } from '@/utils/ref'
+import { OVERALL_ID, playableStats } from '@/utils/stats'
 
 export function CardForm() {
   const { theme } = useUnistyles()
@@ -18,16 +20,25 @@ export function CardForm() {
   const { games, results, send } = useWorker()
   const [name, setName] = useState('')
   const [points, setPoints] = useState('')
+  // One entry per custom stat id, plus Overall; used instead of `points` when the game has stats
+  const [statValues, setStatValues] = useState<Record<string, string>>({})
   const [ref, setRef] = useState<string | null>(null)
 
   const result = ref ? results[ref] : undefined
   const saving = result?.status === 'pending'
   const saved = result?.status === 'done'
 
-  const value = Number(points)
-  const validPoints = points !== '' && Number.isInteger(value) && value >= 0 && value <= MAX_POINTS
-
   const game = games.find(({ id }) => id === params.gameId)
+  const stats = game ? toPlayState(game).stats : []
+  const custom = stats.length > 0
+  const fields = playableStats(stats)
+
+  const isValid = (text: string | undefined) => {
+    const n = Number(text)
+    return text !== undefined && text !== '' && Number.isInteger(n) && n >= 0 && n <= MAX_POINTS
+  }
+  const value = Number(points)
+  const validPoints = custom ? fields.every(({ id }) => isValid(statValues[id])) : isValid(points)
   const mine = game ? toDeck(game.entries).filter(({ author }) => author === game.writerKey) : []
   // While saving, a full half may well be this card arriving ahead of its confirmation
   const full = mine.length >= HALF_DECK && !saving && !saved
@@ -42,12 +53,23 @@ export function CardForm() {
     const id = `${Date.now()}-${game.writerKey.slice(0, 8)}`
     const nextRef = createRef()
     setRef(nextRef)
+    const record = custom
+      ? {
+          id,
+          name: name.trim(),
+          // `points` mirrors Overall so screens that only know one value still work
+          points: Number(statValues[OVERALL_ID]),
+          values: Object.fromEntries(stats.map((stat) => [stat.id, Number(statValues[stat.id])])),
+          overall: Number(statValues[OVERALL_ID]),
+          author: game.writerKey
+        }
+      : { id, name: name.trim(), points: value, author: game.writerKey }
     send({
       type: 'add',
       ref: nextRef,
       gameId: game.id,
       key: cardKey(id),
-      value: JSON.stringify({ id, name: name.trim(), points: value, author: game.writerKey })
+      value: JSON.stringify(record)
     })
   }
 
@@ -90,23 +112,68 @@ export function CardForm() {
               value={name}
             />
           </View>
-          <View style={styles.pointsField}>
-            <Text style={styles.label}>Points</Text>
-            <TextInput
-              editable={!saving}
-              keyboardType='number-pad'
-              maxLength={4}
-              onChangeText={(text) => setPoints(text.replace(/[^0-9]/g, ''))}
-              placeholder={`0–${MAX_POINTS}`}
-              placeholderTextColor={theme.colors.textMuted}
-              style={[
-                styles.input(points.length === 0),
-                styles.pointsInput(points !== '' && !validPoints)
-              ]}
-              value={points}
-            />
-          </View>
+          {!custom && (
+            <View style={styles.pointsField}>
+              <Text style={styles.label}>Points</Text>
+              <TextInput
+                editable={!saving}
+                keyboardType='number-pad'
+                maxLength={4}
+                onChangeText={(text) => setPoints(text.replace(/[^0-9]/g, ''))}
+                placeholder={`0–${MAX_POINTS}`}
+                placeholderTextColor={theme.colors.textMuted}
+                style={[
+                  styles.input(points.length === 0),
+                  styles.pointsInput(points !== '' && !validPoints)
+                ]}
+                value={points}
+              />
+            </View>
+          )}
         </View>
+
+        {custom && (
+          <View style={styles.statsBlock}>
+            <Text style={styles.label}>Stats</Text>
+            <View style={styles.statsRow}>
+              {fields.map(({ id, name: statName }) => {
+                const isOverall = id === OVERALL_ID
+                const text = statValues[id] ?? ''
+                return (
+                  <View key={id} style={styles.statField}>
+                    <Text numberOfLines={1} style={[styles.statLabel, isOverall && styles.gold]}>
+                      {statName}
+                    </Text>
+                    <TextInput
+                      accessibilityLabel={statName}
+                      editable={!saving}
+                      keyboardType='number-pad'
+                      maxLength={4}
+                      onChangeText={(next) =>
+                        setStatValues((current) => ({
+                          ...current,
+                          [id]: next.replace(/[^0-9]/g, '')
+                        }))
+                      }
+                      placeholder='0'
+                      placeholderTextColor={theme.colors.textMuted}
+                      style={[
+                        styles.input(text.length === 0),
+                        styles.statInput,
+                        isOverall && styles.overallInput
+                      ]}
+                      value={text}
+                    />
+                  </View>
+                )
+              })}
+            </View>
+            <Text style={styles.hint}>
+              Any of these can be played. Each round, the leading player picks which stat to
+              compare.
+            </Text>
+          </View>
+        )}
 
         {result?.status === 'error' && <Text style={styles.error}>{result.message}</Text>}
 
@@ -227,6 +294,39 @@ const styles = StyleSheet.create((theme, rt) => ({
     fontWeight: theme.fontWeights.bold,
     textAlign: 'center'
   }),
+  statsBlock: {
+    gap: 6
+  },
+  statsRow: {
+    flexDirection: 'row',
+    gap: 6
+  },
+  statField: {
+    flex: 1,
+    gap: 4
+  },
+  statLabel: {
+    color: theme.colors.textMuted,
+    fontSize: theme.fontSizes.xs,
+    fontWeight: theme.fontWeights.semibold
+  },
+  gold: {
+    color: theme.colors.points
+  },
+  statInput: {
+    paddingHorizontal: 4,
+    color: theme.colors.text,
+    fontWeight: theme.fontWeights.bold,
+    textAlign: 'center'
+  },
+  overallInput: {
+    borderColor: theme.colors.points,
+    color: theme.colors.points
+  },
+  hint: {
+    color: theme.colors.textMuted,
+    fontSize: theme.fontSizes.xs
+  },
   error: {
     color: theme.colors.loss,
     fontSize: theme.fontSizes.sm,

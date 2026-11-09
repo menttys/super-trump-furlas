@@ -21,7 +21,8 @@ import { useLeaveGame } from '@/hooks/useLeaveGame'
 import { useWorker } from '@/hooks/useWorker'
 import { GamesRoutes } from '@/navigation/routes'
 import { GamesStackParamList } from '@/navigation/types/navigation'
-import { toPlayState } from '@/utils/play'
+import { toPlayState, valueOf } from '@/utils/play'
+import { playableStats } from '@/utils/stats'
 
 // The picked card is a share of the screen height; shorter screens scroll
 const CARD_HEIGHT_RATIO = 0.3
@@ -37,12 +38,15 @@ export function Play() {
   const game = games.find(({ id }) => id === params.gameId)
   const play = useMemo(() => (game ? toPlayState(game) : null), [game])
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  // The leader's own choice before Ready; once Ready the saved lead record wins
+  const [chosenStatId, setChosenStatId] = useState<string | null>(null)
 
   // Follow the saved pick, so a pick made on another run or a new round shows up here
   const savedPickId = play?.myPickId ?? null
   const round = play?.round
   useEffect(() => {
     setSelectedId(savedPickId)
+    setChosenStatId(null)
   }, [savedPickId, round])
 
   // Open the reveal when a round completes while this screen is open. Rounds already
@@ -70,7 +74,8 @@ export function Play() {
   } | null>(null)
 
   const pick = (card: { id: string; name: string; points: number }) => {
-    if (!game?.writable || card.id === selectedId) return
+    // A follower can't choose before the lead is in: they need to know the stat
+    if (!game?.writable || card.id === selectedId || (custom && !iLead && !play.stat)) return
     setSelectedId(card.id)
     const slot = cardRefs.current.get(card.id)
     const target = previewRef.current
@@ -113,12 +118,24 @@ export function Play() {
     )
   }
 
+  const custom = play.stats.length > 0
+  const chips = playableStats(play.stats)
+  const iLead = play.leader === 'me'
+  // The leader sees their own choice (Overall until they pick); the follower waits for the lead
+  const activeStat = !custom
+    ? null
+    : iLead
+      ? (chips.find(({ id }) => id === (play.statId ?? chosenStatId)) ?? chips[0])
+      : play.stat
+  const statValue = (card: { points: number; values?: Record<string, number>; overall?: number }) =>
+    activeStat ? valueOf(card as never, activeStat.id) : card.points
+  const opponentLabel = play.opponent ?? 'Your opponent'
   const selected = play.hand.find(({ id }) => id === selectedId)
   // Values leave the hand slot for the big card once picked; the big card shows them after landing
   const arrived = !!selected && flight?.id !== selected.id
   const confirmed = savedPickId !== null && savedPickId === selectedId
   const waitingForOpponent = !play.opponentPicked
-  const opponentName = play.opponent ?? 'Your opponent'
+  const opponentName = opponentLabel
 
   // A guest checks the code against the host, the same one the host sees for them
   const hostCheck =
@@ -128,6 +145,14 @@ export function Play() {
 
   const ready = () => {
     if (!selected || !game.writable) return
+    if (custom && iLead && activeStat) {
+      send({
+        type: 'add',
+        gameId: game.id,
+        key: play.leadKey,
+        value: JSON.stringify({ statId: activeStat.id })
+      })
+    }
     send({
       type: 'add',
       gameId: game.id,

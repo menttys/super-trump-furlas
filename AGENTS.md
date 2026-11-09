@@ -80,7 +80,7 @@ tarballs or replacing the specs.
   updates; release sends `'true'`. The value is a **string**, and any string other than
   `'false'` enables updates
 - Pipe frames are JSON objects with a `type`, framed by `FramedStream` on both ends.
-  App → worker: `createGame` (optional `cards` become the host's `hand:` record, optional
+  App → worker: `createGame` (optional `cards` become the host's `hand:` record, optional `stats` (1–4 `{ id, name, lowerWins }`, stored in the `game` record) are the card stats, optional
   `role` `'player'` | `'viewer'` makes the invite read-only for a viewer), `createInvite`
   (`ref`, `gameId`, `role`: replaces the open invite with one for that role), `join`, `add`,
   `remove`, `getFile` (the last three take a `gameId`; `add` and `remove` take an optional `ref`),

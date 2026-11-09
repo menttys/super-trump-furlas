@@ -8,7 +8,7 @@ import { reloadAppAsync } from 'expo-modules-core'
 import PearRuntime from 'pear-mobile'
 // This hook manages the worker process and communication with it via a framed stream pipe to map data back.
 import FramedStream from 'framed-stream'
-// buffer to array 
+// buffer to array
 import b4a from 'b4a'
 
 // Cold app start: a new worklet starts, using the bundle that’s built into the app.
@@ -16,10 +16,20 @@ import b4a from 'b4a'
 // Changing worker code: you need to rebuild the bundle, then fully relaunch the app.
 // A screen re - rendering or remounting: nothing happens to the worker.
 
+import type { StatDef } from '@/utils/stats'
+
 import bundle from '../worker.bundle.js'
 import { version, upgrade, name, productName } from '../../package.json'
 
-export type HandCard = { id: string; name: string; points: number }
+// `points` is the value a card is compared on. With custom stats it mirrors `overall`, so screens
+// that only know a single value keep working; `values` holds one number per custom stat id
+export type HandCard = {
+  id: string
+  name: string
+  points: number
+  values?: Record<string, number>
+  overall?: number
+}
 
 export type Entry = { key: string; value: string; hasFile: boolean }
 
@@ -54,6 +64,7 @@ export type WorkerRequest =
       name: string
       playerName: string
       cards?: HandCard[]
+      stats?: StatDef[]
       role?: InviteRole
     }
   | { type: 'createInvite'; ref: string; gameId: string; role: InviteRole }
