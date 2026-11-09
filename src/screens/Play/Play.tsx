@@ -24,7 +24,9 @@ import { useSeals } from '@/hooks/useSeals'
 import { useWorker } from '@/hooks/useWorker'
 import { GamesRoutes } from '@/navigation/routes'
 import { GamesStackParamList } from '@/navigation/types/navigation'
+import { primaryButtonBackground } from '@/styles/button'
 import { toPlayState, valueOf } from '@/utils/play'
+import { getActiveStat, getPlayStatus, getReadyLabel } from '@/utils/playStatus'
 import { createSalt, sealOf } from '@/utils/seal'
 import { playableStats } from '@/utils/stats'
 
@@ -196,11 +198,13 @@ export function Play() {
   const chips = playableStats(play.stats)
   const iLead = play.leader === 'me'
   // The leader sees their own choice (Overall until they pick); the follower waits for the lead
-  const activeStat = !custom
-    ? null
-    : iLead
-      ? (chips.find(({ id }) => id === (play.statId ?? chosenStatId)) ?? chips[0])
-      : play.stat
+  const activeStat = getActiveStat({
+    custom,
+    iLead,
+    chips,
+    statId: play.statId ?? chosenStatId,
+    stat: play.stat
+  })
   const statValue = (card: {
     points: number
     values?: Record<string, number>
@@ -250,29 +254,16 @@ export function Play() {
 
   const statName = activeStat?.name
   const waitingForLead = custom && !iLead && !play.stat
-  const status = play.locked
-    ? 'Both cards are in'
-    : custom && iLead
-      ? confirmed
-        ? `${opponentName} sees ${statName}`
-        : `${opponentName} is waiting for your lead`
-      : waitingForLead
-        ? `${opponentName} is choosing the stat…`
-        : play.opponentPicked
-          ? `${opponentName} sealed a card and is playing ${statName ?? ''}`.trim()
-          : `${opponentName} is choosing…`
-
-  const statusDetail = play.locked
-    ? 'Your picks are sealed for this round.'
-    : custom && iLead
-      ? confirmed
-        ? `They are picking a card to beat yours on ${statName}…`
-        : 'They only see the stat you choose, never your card.'
-      : waitingForLead
-        ? 'No rush. The stat shows up here when they play.'
-        : play.opponentPicked
-          ? 'Pick a card and press Ready.'
-          : 'No rush. Your pick is saved even if they go offline.'
+  const { status, statusDetail } = getPlayStatus({
+    locked: play.locked,
+    custom,
+    iLead,
+    confirmed,
+    waitingForLead,
+    opponentPicked: play.opponentPicked,
+    opponentName,
+    statName
+  })
 
   return (
     <LinearGradient
@@ -458,11 +449,7 @@ export function Play() {
               }
             >
               <Text style={styles.buttonText(!!selected && !play.locked && !confirmed)}>
-                {play.locked
-                  ? 'Both ready · revealing…'
-                  : custom && iLead && statName
-                    ? `Play ${statName} · Ready`
-                    : 'Ready'}
+                {getReadyLabel(play.locked, custom && iLead, statName)}
               </Text>
             </Pressable>
           )}
@@ -710,11 +697,7 @@ const styles = StyleSheet.create((theme, rt) => ({
     height: theme.sizes.button,
     marginTop: theme.spacing.xs,
     borderRadius: theme.radii.lg,
-    backgroundColor: enabled
-      ? pressed
-        ? theme.colors.primaryActive
-        : theme.colors.primary
-      : theme.colors.surfaceRaised
+    backgroundColor: primaryButtonBackground(enabled, pressed)
   }),
   buttonText: (enabled: boolean) => ({
     color: enabled ? theme.colors.onPrimary : theme.colors.textMuted,

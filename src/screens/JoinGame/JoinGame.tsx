@@ -14,6 +14,12 @@ import { GamesRoutes, NewGameRoutes, RootRoutes, TabRoutes } from '@/navigation/
 import { RootStackParamList } from '@/navigation/types/navigation'
 import { toPlayState } from '@/utils/play'
 
+function getWaitingMessage(joinedAsPlayer: boolean, wasPlayer: boolean, hostName: string) {
+  if (joinedAsPlayer) return `Waiting for ${hostName} to check the code…`
+  if (wasPlayer) return `The code was not confirmed by ${hostName}`
+  return 'Connecting to the host…'
+}
+
 export function JoinGame() {
   const { theme } = useUnistyles()
   const { send, games, joining, error } = useWorker()
@@ -114,11 +120,7 @@ export function JoinGame() {
             </>
           ) : (
             <Text style={styles.waiting}>
-              {self
-                ? `Waiting for ${hostName} to check the code…`
-                : seenSelf.current
-                  ? `The code was not confirmed by ${hostName}`
-                  : 'Connecting to the host…'}
+              {getWaitingMessage(!!self, seenSelf.current, hostName)}
             </Text>
           )
         ) : (

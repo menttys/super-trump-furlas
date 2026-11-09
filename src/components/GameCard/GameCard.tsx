@@ -61,14 +61,33 @@ export function GameCard({ game, onPress }: { game: Game; onPress?: () => void }
   )
 }
 
-const resultColor = (result: GameResult) =>
-  result === 'won'
-    ? theme.colors.win
-    : result === 'lost'
-      ? theme.colors.loss
-      : result === 'draw'
-        ? theme.colors.points
-        : theme.colors.surfaceRaised
+const RESULT_COLORS: Record<GameResult, string> = {
+  won: theme.colors.win,
+  lost: theme.colors.loss,
+  draw: theme.colors.points,
+  none: theme.colors.surfaceRaised
+}
+
+const RESULT_BORDERS: Record<GameResult, string> = {
+  won: theme.colors.winBorder,
+  lost: theme.colors.lossBorder,
+  draw: theme.colors.drawBorder,
+  none: theme.colors.border
+}
+
+const RESULT_SOFT: Record<Exclude<GameResult, 'none'>, string> = {
+  won: theme.colors.winSoft,
+  lost: theme.colors.lossSoft,
+  draw: theme.colors.drawSoft
+}
+
+const resultColor = (result: GameResult) => RESULT_COLORS[result]
+
+// A finished game is tinted by its result; an open one only reacts to being pressed
+const cardBackground = (result: GameResult, pressed: boolean) => {
+  if (result !== 'none') return RESULT_SOFT[result]
+  return pressed ? theme.colors.surfaceRaised : theme.colors.surface
+}
 
 const styles = StyleSheet.create((theme) => ({
   card: (pressed: boolean, result: GameResult) => ({
@@ -78,25 +97,9 @@ const styles = StyleSheet.create((theme) => ({
     height: GAME_CARD_HEIGHT,
     padding: theme.spacing.sm,
     borderWidth: theme.borderWidths.sm,
-    borderColor:
-      result === 'won'
-        ? theme.colors.winBorder
-        : result === 'lost'
-          ? theme.colors.lossBorder
-          : result === 'draw'
-            ? theme.colors.drawBorder
-            : theme.colors.border,
+    borderColor: RESULT_BORDERS[result],
     borderRadius: theme.radii.lg,
-    backgroundColor:
-      result === 'won'
-        ? theme.colors.winSoft
-        : result === 'lost'
-          ? theme.colors.lossSoft
-          : result === 'draw'
-            ? theme.colors.drawSoft
-            : pressed
-              ? theme.colors.surfaceRaised
-              : theme.colors.surface
+    backgroundColor: cardBackground(result, pressed)
   }),
   icon: (result: GameResult) => ({
     width: 36,

@@ -13,6 +13,7 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { GameCard } from '@/components/GameCard'
 import { useWorker } from '@/hooks/useWorker'
+import type { UpdateStatus } from '@/hooks/useWorker'
 import { GamesRoutes, RootRoutes } from '@/navigation/routes'
 import { GamesStackParamList, RootStackParamList } from '@/navigation/types/navigation'
 import { toGameCard } from '@/utils/gameCard'
@@ -22,6 +23,16 @@ import { createRef } from '@/utils/ref'
 import { version } from '../../../package.json'
 
 const DELETE_SLOT = 64
+
+function getUpdateMessage(status: UpdateStatus, applying: boolean, message?: string) {
+  if (status === 'updating') return 'Updating...'
+  if (status === 'updated' || applying) return 'Update ready!'
+  if (status === 'incompatible') {
+    return `Update available on the ${Platform.OS === 'ios' ? 'App Store' : 'Play Store'}`
+  }
+  if (status === 'failed') return message || 'Update failed'
+  return null
+}
 
 export function Home() {
   const { theme } = useUnistyles()
@@ -85,16 +96,10 @@ export function Home() {
     ].filter(({ data }) => data.length > 0)
   }, [orderedGames])
 
-  const updateMessage =
-    status === 'updating'
-      ? 'Updating...'
-      : status === 'updated' || applying
-        ? 'Update ready!'
-        : status === 'incompatible'
-          ? `Update available on the ${Platform.OS === 'ios' ? 'App Store' : 'Play Store'}`
-          : status === 'failed'
-            ? update.message || 'Update failed'
-            : null
+  const updateMessage = useMemo(
+    () => getUpdateMessage(status, applying, update.message),
+    [status, applying, update.message]
+  )
 
   return (
     <LinearGradient

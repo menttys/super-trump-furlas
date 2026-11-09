@@ -4,7 +4,7 @@ import type { CompositeNavigationProp } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
 import { LinearGradient } from 'expo-linear-gradient'
 import { StatusBar } from 'expo-status-bar'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
@@ -16,10 +16,17 @@ import { useLeaveGame } from '@/hooks/useLeaveGame'
 import { useWorker } from '@/hooks/useWorker'
 import { GamesRoutes, NewGameRoutes, RootRoutes, TabRoutes } from '@/navigation/routes'
 import { NewGameStackParamList, RootStackParamList } from '@/navigation/types/navigation'
+import { primaryButtonBackground } from '@/styles/button'
 import { cardKey, HALF_DECK, toDeck } from '@/utils/deck'
 import { toPlayState } from '@/utils/play'
 import { createRef } from '@/utils/ref'
 import { playableStats } from '@/utils/stats'
+
+function getStartLabel(complete: boolean, mineDone: boolean, remaining: number) {
+  if (complete) return 'Start game'
+  if (mineDone) return 'Waiting for your opponent’s cards'
+  return `${remaining} more card${remaining === 1 ? '' : 's'} needed to start`
+}
 
 export function CreateCards() {
   const { theme } = useUnistyles()
@@ -44,6 +51,10 @@ export function CreateCards() {
   const remaining = HALF_DECK - count
   const complete = deck.length >= DECK_SIZE
   const mineDone = remaining === 0
+  const startLabel = useMemo(
+    () => getStartLabel(complete, mineDone, remaining),
+    [complete, mineDone, remaining]
+  )
   // A guest checks the code on the join screen, this only guards a game opened some other way
   const hostCheck =
     game && game.hostKey !== game.writerKey
@@ -194,13 +205,7 @@ export function CreateCards() {
           onPress={start}
           style={({ pressed }) => styles.button(pressed, complete)}
         >
-          <Text style={styles.buttonText(complete)}>
-            {complete
-              ? 'Start game'
-              : mineDone
-                ? 'Waiting for your opponent’s cards'
-                : `${remaining} more card${remaining === 1 ? '' : 's'} needed to start`}
-          </Text>
+          <Text style={styles.buttonText(complete)}>{startLabel}</Text>
         </Pressable>
       </View>
     </LinearGradient>
@@ -356,11 +361,7 @@ const styles = StyleSheet.create((theme, rt) => ({
     justifyContent: 'center',
     height: theme.sizes.button,
     borderRadius: theme.radii.lg,
-    backgroundColor: enabled
-      ? pressed
-        ? theme.colors.primaryActive
-        : theme.colors.primary
-      : theme.colors.surfaceRaised
+    backgroundColor: primaryButtonBackground(enabled, pressed)
   }),
   buttonText: (enabled: boolean) => ({
     color: enabled ? theme.colors.onPrimary : theme.colors.textMuted,

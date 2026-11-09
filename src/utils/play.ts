@@ -1,6 +1,7 @@
 import type { Entry, HandCard, WorkerGame } from '@/hooks/useWorker'
 import { DECK_SIZE } from '@/hooks/useGames'
 import { dealHand, toDeck } from '@/utils/deck'
+import type { DeckCard } from '@/utils/deck'
 import { compare, leaderFor, OVERALL_ID, parseStats, playableStats } from '@/utils/stats'
 import { sealOf } from '@/utils/seal'
 import type { PlayableStat, StatDef } from '@/utils/stats'
@@ -79,6 +80,28 @@ function parse<T>(entry: Entry | undefined): Partial<T> | null {
   }
 }
 
+// The deck is dealt once both players have added their half; until then a hand saved in the
+// vault (a game sealed before decks existed) is used
+function getHand(deck: DeckCard[], id: string, isHost: boolean, handEntry: Entry | undefined) {
+  if (deck.length >= DECK_SIZE) return dealHand(deck, id, isHost)
+  if (deck.length) return deck
+  return (parse<{ cards: HandCard[] }>(handEntry)?.cards ?? []).filter(
+    (card) => card && typeof card.id === 'string' && typeof card.points === 'number'
+  )
+}
+
+function toPick(value: Partial<{ cardId: string; seal: string }> | null) {
+  if (typeof value?.seal === 'string') return { seal: value.seal }
+  if (typeof value?.cardId === 'string') return { cardId: value.cardId }
+  return null
+}
+
+function getTampered(mine: string, theirs: string): 'me' | 'opponent' | undefined {
+  if (mine === 'tampered') return 'me'
+  if (theirs === 'tampered') return 'opponent'
+  return undefined
+}
+
 export const revealKey = (round: number, writerKey: string) =>
   `${REVEAL_PREFIX}${round}:${writerKey}`
 
@@ -101,13 +124,7 @@ export function toPlayState(
     entries.find(({ key }) => key === `${HAND_PREFIX}${writerKey}`) ??
     entries.find(({ key }) => key.startsWith(HAND_PREFIX))
   // The deck is dealt once both players have added their half
-  const hand = deck.length
-    ? deck.length >= DECK_SIZE
-      ? dealHand(deck, id, isHost)
-      : deck
-    : (parse<{ cards: HandCard[] }>(handEntry)?.cards ?? []).filter(
-        (card) => card && typeof card.id === 'string' && typeof card.points === 'number'
-      )
+  const hand = getHand(deck, id, isHost, handEntry)
 
   // picks[round][writer] is a seal, or a plain card id in games sealed before seals existed
   const picks = new Map<number, Map<string, { cardId?: string; seal?: string }>>()
@@ -119,12 +136,7 @@ export function toPlayState(
     if (!key || !Number.isInteger(Number(round))) continue
     if (isPick) {
       const value = parse<{ cardId: string; seal: string }>(entry)
-      const pick =
-        typeof value?.seal === 'string'
-          ? { seal: value.seal }
-          : typeof value?.cardId === 'string'
-            ? { cardId: value.cardId }
-            : null
+      const pick = toPick(value)
       if (!pick) continue
       const byWriter = picks.get(Number(round)) ?? new Map()
       byWriter.set(key, pick)
@@ -187,7 +199,7 @@ export function toPlayState(
     if (mine !== 'tampered') usedRounds.set(mine, round)
     const myCard = hand.find((c) => c.id === mine)
     const theirCard = theirs !== 'tampered' ? opponentCards.get(theirs) : undefined
-    const tampered = mine === 'tampered' ? 'me' : theirs === 'tampered' ? 'opponent' : undefined
+    const tampered = getTampered(mine, theirs)
     // A stat that isn't in the config (a bad record) falls back to Overall
     const stat = stats.length
       ? (playable.find(({ id }) => id === leads.get(round)) ?? playable[playable.length - 1])

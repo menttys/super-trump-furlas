@@ -14,6 +14,27 @@ import { toDeck } from '@/utils/deck'
 import { createRef } from '@/utils/ref'
 import { toPlayState } from '@/utils/play'
 
+type Outcome = 'win' | 'loss' | 'draw'
+
+function getOutcome(myScore: number, opponentScore: number): Outcome {
+  if (myScore > opponentScore) return 'win'
+  if (myScore < opponentScore) return 'loss'
+  return 'draw'
+}
+
+const getTitle = (outcome: Outcome, myScore: number, opponentScore: number) =>
+  ({
+    win: `You win ${myScore}–${opponentScore}`,
+    loss: `You lose ${myScore}–${opponentScore}`,
+    draw: `A draw, ${myScore}–${opponentScore}`
+  })[outcome]
+
+function getSubtitle(tampered: boolean, custom: boolean, led: number, rounds: number) {
+  if (tampered) return 'A seal did not match, so that round scored nothing'
+  if (custom) return `Every seal matched · you led ${led} of ${rounds} rounds`
+  return 'Every seal matched. Fair game.'
+}
+
 export function GameOver() {
   const { theme } = useUnistyles()
   const navigation = useNavigation<StackNavigationProp<GamesStackParamList>>()
@@ -38,23 +59,14 @@ export function GameOver() {
   }
 
   const { myScore, opponentScore } = play
-  const title =
-    myScore > opponentScore
-      ? `You win ${myScore}–${opponentScore}`
-      : myScore < opponentScore
-        ? `You lose ${myScore}–${opponentScore}`
-        : `A draw, ${myScore}–${opponentScore}`
-  const result = myScore > opponentScore ? 'win' : myScore < opponentScore ? 'loss' : 'draw'
+  const result = getOutcome(myScore, opponentScore)
+  const title = getTitle(result, myScore, opponentScore)
   const symbol = { win: '✓', loss: '✕', draw: '=' }[result]
   const opponentName = play.opponent ?? 'Opponent'
   const led = play.results.filter(({ leader }) => leader === 'me').length
   const tampered = play.results.some(({ tampered: who }) => who)
   const custom = play.stats.length > 0
-  const subtitle = tampered
-    ? 'A seal did not match, so that round scored nothing'
-    : custom
-      ? `Every seal matched · you led ${led} of ${play.results.length} rounds`
-      : 'Every seal matched. Fair game.'
+  const subtitle = getSubtitle(tampered, custom, led, play.results.length)
 
   // The new game keeps the stats and the cards this player added; the opponent adds theirs again
   const rematch = () => {
@@ -224,7 +236,7 @@ const styles = StyleSheet.create((theme, rt) => ({
     alignItems: 'center',
     gap: theme.spacing.xs
   },
-  badge: (result: 'win' | 'loss' | 'draw') => ({
+  badge: (result: Outcome) => ({
     width: 64,
     height: 64,
     alignItems: 'center',
@@ -296,12 +308,11 @@ const styles = StyleSheet.create((theme, rt) => ({
   rowPoints: (winner: 'me' | 'them' | 'none') => ({
     minWidth: 28,
     textAlign: 'right',
-    color:
-      winner === 'me'
-        ? theme.colors.points
-        : winner === 'them'
-          ? theme.colors.opponent
-          : theme.colors.textSecondary,
+    color: {
+      me: theme.colors.points,
+      them: theme.colors.opponent,
+      none: theme.colors.textSecondary
+    }[winner],
     fontSize: theme.fontSizes.md,
     fontWeight: theme.fontWeights.semibold
   }),

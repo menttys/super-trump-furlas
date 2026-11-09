@@ -24,12 +24,26 @@ import { useWorker } from '@/hooks/useWorker'
 import { GamesRoutes } from '@/navigation/routes'
 import { GamesStackParamList } from '@/navigation/types/navigation'
 import { toPlayState, valueOf } from '@/utils/play'
+import type { RoundResult } from '@/utils/play'
 import { leaderFor, playableStats } from '@/utils/stats'
 
 const FLIP_MS = 700
 const AUTO_STATS_SECONDS = 20
 
 type Side = 'me' | 'them'
+
+function getKicker(result: RoundResult, opponentName: string) {
+  if (result.tampered) return 'SEAL MISMATCH · NO POINT'
+  if (result.outcome === 'win') return 'YOU TAKE THE ROUND'
+  if (result.outcome === 'loss') return `${opponentName.toUpperCase()} TAKES THE ROUND`
+  return 'TIE · NO POINT'
+}
+
+function getHeadline(outcome: RoundResult['outcome'], myPoints: number, theirPoints: number) {
+  if (outcome === 'win') return `${myPoints} beats ${theirPoints}`
+  if (outcome === 'loss') return `${theirPoints} beats ${myPoints}`
+  return `${myPoints} ties ${theirPoints}`
+}
 
 export function Reveal() {
   const { theme } = useUnistyles()
@@ -95,19 +109,8 @@ export function Reveal() {
   const theirPoints = result.theirValue
   const stat = result.stat
 
-  const kicker = result.tampered
-    ? 'SEAL MISMATCH · NO POINT'
-    : result.outcome === 'win'
-      ? 'YOU TAKE THE ROUND'
-      : result.outcome === 'loss'
-        ? `${opponentName.toUpperCase()} TAKES THE ROUND`
-        : 'TIE · NO POINT'
-  const headline =
-    result.outcome === 'win'
-      ? `${myPoints} beats ${theirPoints}`
-      : result.outcome === 'loss'
-        ? `${theirPoints} beats ${myPoints}`
-        : `${myPoints} ties ${theirPoints}`
+  const kicker = getKicker(result, opponentName)
+  const headline = getHeadline(result.outcome, myPoints, theirPoints)
 
   // The score shown is as of this round, even if later rounds have been played
   const upTo = play.results.slice(0, params.round)
@@ -285,6 +288,16 @@ function Face({
   return <Animated.View style={[styles.face, style]}>{children}</Animated.View>
 }
 
+// Only the stat the round was played on is highlighted, in full when I won it
+const gridCellBackground = (
+  colors: { surface: string; points: string; drawSoft: string },
+  chosen: boolean,
+  won: boolean
+) => {
+  if (!chosen) return colors.surface
+  return won ? colors.points : colors.drawSoft
+}
+
 const styles = StyleSheet.create((theme, rt) => ({
   container: {
     flex: 1,
@@ -305,11 +318,7 @@ const styles = StyleSheet.create((theme, rt) => ({
     paddingVertical: 2,
     paddingHorizontal: 4,
     borderRadius: 4,
-    backgroundColor: chosen
-      ? won
-        ? theme.colors.points
-        : theme.colors.drawSoft
-      : theme.colors.surface
+    backgroundColor: gridCellBackground(theme.colors, chosen, won)
   }),
   gridAbbr: {
     color: theme.colors.textMuted,

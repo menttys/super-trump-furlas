@@ -18,19 +18,41 @@ function parse<T>(entry: Entry | undefined): Partial<T> | null {
   }
 }
 
+function getResult(finished: boolean, myScore: number, opponentScore: number): GameResult {
+  if (!finished) return 'none'
+  if (myScore > opponentScore) return 'won'
+  if (myScore < opponentScore) return 'lost'
+  return 'draw'
+}
+
+function getBadge(writable: boolean, finished: boolean, myMove: boolean): Game['badge'] {
+  if (!writable) return 'viewer'
+  if (finished || !myMove) return 'none'
+  return 'yourTurn'
+}
+
+function getDetail(state: {
+  finished: boolean
+  when: string
+  opponent: string | undefined
+  building: boolean
+  deckCount: number
+  round: number
+  playedByThem: string
+}): string {
+  if (state.finished) return state.when
+  if (!state.opponent) return 'Waiting for a friend'
+  if (state.building) return `Building deck · ${state.deckCount} of ${DECK_SIZE}`
+  return `Round ${state.round}${state.playedByThem}`
+}
+
 export function toGameCard(worker: WorkerGame): Game {
   const { id, writerKey, entries } = worker
   const play = toPlayState(worker)
   const { myScore, opponentScore, results } = play
   const score = `${myScore}-${opponentScore}`
   const finished = results.length >= HALF_DECK
-  const result: GameResult = !finished
-    ? 'none'
-    : myScore > opponentScore
-      ? 'won'
-      : myScore < opponentScore
-        ? 'lost'
-        : 'draw'
+  const result = getResult(finished, myScore, opponentScore)
   const meta = parse<{ name: string; host: string; hostWriterKey: string; createdAt: number }>(
     entries.find(({ key }) => key === GAME_KEY)
   )
@@ -59,22 +81,20 @@ export function toGameCard(worker: WorkerGame): Game {
     !building &&
     !play.myPicked &&
     (play.leader === 'me' || play.leader === null || play.opponentPicked)
-  const badge: Game['badge'] = !worker.writable
-    ? 'viewer'
-    : finished || !myMove
-      ? 'none'
-      : 'yourTurn'
+  const badge = getBadge(worker.writable, finished, myMove)
   const playedByThem =
     play.leader === 'opponent' && play.stat && opponent
       ? ` · ${opponent} played ${play.stat.name}`
       : ''
-  const detail = finished
-    ? when
-    : !opponent
-      ? 'Waiting for a friend'
-      : building
-        ? `Building deck · ${deckCount} of ${DECK_SIZE}`
-        : `Round ${play.round}${playedByThem}`
+  const detail = getDetail({
+    finished,
+    when,
+    opponent,
+    building,
+    deckCount,
+    round: play.round,
+    playedByThem
+  })
 
   return { id, name, opponent, detail, score, badge, result }
 }
