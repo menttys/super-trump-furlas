@@ -8,6 +8,7 @@ import { Animated, Easing, Pressable, Text, View } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { CardPhoto } from '@/components/CardPhoto'
+import { GamePhoto } from '@/components/GamePhoto'
 import type { HandCard } from '@/hooks/useWorker'
 import { useWorker } from '@/hooks/useWorker'
 import { GamesRoutes } from '@/navigation/routes'
@@ -148,7 +149,16 @@ export function Reveal() {
             ]}
           >
             <View style={styles.cardFront}>
-              <CardPhoto style={styles.photo} />
+              {card ? (
+                <GamePhoto
+                  cardId={card.id}
+                  gameId={game.id}
+                  hasPhoto={card.hasPhoto}
+                  style={styles.photo}
+                />
+              ) : (
+                <CardPhoto style={styles.photo} />
+              )}
               <View style={styles.cardFooter}>
                 <Text numberOfLines={1} style={styles.cardName}>
                   {card?.name ?? '?'}

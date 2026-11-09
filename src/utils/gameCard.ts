@@ -43,8 +43,7 @@ export function toGameCard(worker: WorkerGame): Game {
       detail: 'Waiting for the host',
       score,
       badge: 'none',
-      result,
-      rounds: []
+      result
     }
   }
 
@@ -76,7 +75,6 @@ export function toGameCard(worker: WorkerGame): Game {
       : building
         ? `Building deck · ${deckCount} of ${DECK_SIZE}`
         : `Round ${play.round}${playedByThem}`
-  const strip = Array.from({ length: HALF_DECK }, (_, i) => results[i]?.outcome ?? 'none')
 
-  return { id, name, opponent, detail, score, badge, result, rounds: strip, initial: opponent?.[0] }
+  return { id, name, opponent, detail, score, badge, result }
 }

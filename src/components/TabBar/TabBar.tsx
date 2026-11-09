@@ -7,8 +7,8 @@ import { TabRoutes } from '@/navigation/routes'
 import { toGameCard } from '@/utils/gameCard'
 
 const ICONS: Record<string, ImageSourcePropType> = {
-  [TabRoutes.HOME]: require('../../assets/png/icons/games.png'),
-  [TabRoutes.NEW_GAME]: require('../../assets/png/icons/new-game.png')
+  [TabRoutes.HOME]: require('../../../assets/png/icons/games.png'),
+  [TabRoutes.NEW_GAME]: require('../../../assets/png/icons/new-game.png')
 }
 
 const LABELS: Record<string, string> = {

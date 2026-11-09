@@ -6,6 +6,8 @@ import { CardForm } from '../CardForm'
 import { DECK_SIZE } from '@/hooks/useGames'
 
 jest.mock('@/hooks/useWorker', () => ({ useWorker: jest.fn() }))
+jest.mock('expo-image-picker', () => ({}), { virtual: true })
+jest.mock('expo-image-manipulator', () => ({}), { virtual: true })
 
 const fill = async (screen: Awaited<ReturnType<typeof render>>) => {
   await fireEvent.changeText(screen.getByPlaceholderText('Card name'), 'Ace')

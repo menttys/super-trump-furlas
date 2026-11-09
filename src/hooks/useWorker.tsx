@@ -29,6 +29,8 @@ export type HandCard = {
   points: number
   values?: Record<string, number>
   overall?: number
+  // The card has a photo stored as a file on its vault record
+  hasPhoto?: boolean
 }
 
 export type Entry = { key: string; value: string; hasFile: boolean }

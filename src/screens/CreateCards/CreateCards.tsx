@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
-import { CardPhoto } from '@/components/CardPhoto'
+import { GamePhoto } from '@/components/GamePhoto'
 import { CompromisedCard } from '@/components/CompromisedCard'
 import { LandingCard } from '@/components/LandingCard'
 import { DECK_SIZE } from '@/hooks/useGames'
@@ -142,11 +142,16 @@ export function CreateCards() {
                 onLongPress={() => removeCard(card.id, card.author)}
                 style={styles.cardBody(isRemoving(card.id))}
               >
-                <CardPhoto style={styles.photo}>
+                <GamePhoto
+                  cardId={card.id}
+                  gameId={params.gameId}
+                  hasPhoto={card.hasPhoto}
+                  style={styles.photo}
+                >
                   <View style={styles.points}>
                     <Text style={styles.pointsText}>{card.points}</Text>
                   </View>
-                </CardPhoto>
+                </GamePhoto>
                 <Text numberOfLines={1} style={styles.cardName}>
                   {isRemoving(card.id) ? 'Removing…' : card.name}
                 </Text>

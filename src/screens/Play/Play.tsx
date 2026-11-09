@@ -15,6 +15,7 @@ import {
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { CardPhoto } from '@/components/CardPhoto'
+import { GamePhoto } from '@/components/GamePhoto'
 import { CompromisedCard } from '@/components/CompromisedCard'
 import { ConfirmCodeCard } from '@/components/ConfirmCodeCard'
 import { useLeaveGame } from '@/hooks/useLeaveGame'
@@ -306,7 +307,16 @@ export function Play() {
             ref={previewRef}
             style={styles.selectedCard(!!selected, windowHeight * CARD_HEIGHT_RATIO)}
           >
-            <CardPhoto style={styles.photo} />
+            {selected ? (
+              <GamePhoto
+                cardId={selected.id}
+                gameId={game.id}
+                hasPhoto={selected.hasPhoto}
+                style={styles.photo}
+              />
+            ) : (
+              <CardPhoto style={styles.photo} />
+            )}
             <View style={styles.cardFooter}>
               <View style={styles.cardInfo}>
                 <Text style={styles.overall}>{(activeStat?.name ?? 'Overall').toUpperCase()}</Text>
@@ -349,7 +359,13 @@ export function Play() {
                       (windowHeight * CARD_HEIGHT_RATIO) / 3
                     )}
                   >
-                    <CardPhoto icon={false} style={styles.handPhoto} />
+                    <GamePhoto
+                      cardId={card.id}
+                      gameId={game.id}
+                      hasPhoto={card.hasPhoto}
+                      icon={false}
+                      style={styles.handPhoto}
+                    />
                     <View style={styles.handFooter}>
                       <Text numberOfLines={1} style={styles.handName(used)}>
                         {card.name}

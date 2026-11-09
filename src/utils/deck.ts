@@ -38,6 +38,7 @@ export function toDeck(entries: Entry[]): DeckCard[] {
           name: card.name,
           points: card.points,
           author: card.author,
+          ...(entry.hasFile ? { hasPhoto: true } : {}),
           ...(values && typeof card.overall === 'number' ? { values, overall: card.overall } : {})
         })
       }

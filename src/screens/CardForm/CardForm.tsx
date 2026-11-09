@@ -1,7 +1,18 @@
 import { useNavigation, useRoute } from '@react-navigation/native'
 import type { RouteProp } from '@react-navigation/native'
+import * as ImageManipulator from 'expo-image-manipulator'
+import * as ImagePicker from 'expo-image-picker'
 import { useEffect, useState } from 'react'
-import { KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from 'react-native'
+import {
+  Alert,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  Text,
+  TextInput,
+  View
+} from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { MAX_POINTS } from '@/hooks/useGames'
@@ -13,6 +24,10 @@ import { toPlayState } from '@/utils/play'
 import { createRef } from '@/utils/ref'
 import { OVERALL_ID, playableStats } from '@/utils/stats'
 
+// Photos are shrunk before they are shared: they travel to the other phone as a vault file
+const PHOTO_WIDTH = 600
+const PHOTO_QUALITY = 0.7
+
 export function CardForm() {
   const { theme } = useUnistyles()
   const navigation = useNavigation()
@@ -23,6 +38,8 @@ export function CardForm() {
   // One entry per custom stat id, plus Overall; used instead of `points` when the game has stats
   const [statValues, setStatValues] = useState<Record<string, string>>({})
   const [ref, setRef] = useState<string | null>(null)
+  const [photo, setPhoto] = useState<{ uri: string; base64: string } | null>(null)
+  const [photoError, setPhotoError] = useState<string | null>(null)
 
   const result = ref ? results[ref] : undefined
   const saving = result?.status === 'pending'
@@ -48,6 +65,49 @@ export function CardForm() {
     if (saved) navigation.goBack()
   }, [saved, navigation])
 
+  const shrink = async (uri: string) => {
+    try {
+      const image = await ImageManipulator.ImageManipulator.manipulate(uri)
+        .resize({ width: PHOTO_WIDTH })
+        .renderAsync()
+      const saved = await image.saveAsync({
+        base64: true,
+        compress: PHOTO_QUALITY,
+        format: ImageManipulator.SaveFormat.JPEG
+      })
+      if (!saved.base64) throw new Error('No image data')
+      setPhoto({ uri: saved.uri, base64: saved.base64 })
+      setPhotoError(null)
+    } catch {
+      setPhotoError('Could not use that photo')
+    }
+  }
+
+  const choose = async (source: 'camera' | 'library') => {
+    const request =
+      source === 'camera'
+        ? ImagePicker.requestCameraPermissionsAsync
+        : ImagePicker.requestMediaLibraryPermissionsAsync
+    const permission = await request()
+    if (!permission.granted) {
+      setPhotoError(`Allow ${source === 'camera' ? 'camera' : 'photo'} access to add a photo`)
+      return
+    }
+    const launch =
+      source === 'camera' ? ImagePicker.launchCameraAsync : ImagePicker.launchImageLibraryAsync
+    const picked = await launch({ mediaTypes: ['images'], allowsEditing: true, aspect: [4, 3] })
+    if (!picked.canceled && picked.assets[0]) await shrink(picked.assets[0].uri)
+  }
+
+  const pickPhoto = () => {
+    if (saving) return
+    Alert.alert('Card photo', undefined, [
+      { text: 'Take a photo', onPress: () => choose('camera') },
+      { text: 'Choose from library', onPress: () => choose('library') },
+      { text: 'Cancel', style: 'cancel' }
+    ])
+  }
+
   const add = () => {
     if (!game || !canAdd) return
     const id = `${Date.now()}-${game.writerKey.slice(0, 8)}`
@@ -69,7 +129,8 @@ export function CardForm() {
       ref: nextRef,
       gameId: game.id,
       key: cardKey(id),
-      value: JSON.stringify(record)
+      value: JSON.stringify(record),
+      ...(photo ? { file: photo.base64 } : {})
     })
   }
 
@@ -94,10 +155,19 @@ export function CardForm() {
           </Text>
         )}
 
-        <View style={styles.photo}>
-          <Text style={styles.photoTitle}>Photo placeholder</Text>
-          <Text style={styles.photoHint}>Image picker coming soon</Text>
-        </View>
+        <Pressable accessibilityLabel='Card photo' onPress={pickPhoto} style={styles.photo}>
+          {photo ? (
+            <Image resizeMode='cover' source={{ uri: photo.uri }} style={styles.photoImage} />
+          ) : (
+            <>
+              <Text style={styles.photoTitle}>Take or choose a photo</Text>
+              <Text style={styles.photoHint}>
+                Shrunk to about {PHOTO_WIDTH} px before it's shared
+              </Text>
+            </>
+          )}
+        </Pressable>
+        {photoError && <Text style={styles.error}>{photoError}</Text>}
 
         <View style={styles.fields}>
           <View style={styles.nameField}>
@@ -233,7 +303,8 @@ const styles = StyleSheet.create((theme, rt) => ({
     fontSize: theme.fontSizes.sm
   },
   photo: {
-    height: 140,
+    height: 170,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
@@ -250,6 +321,9 @@ const styles = StyleSheet.create((theme, rt) => ({
     color: theme.colors.primary,
     fontSize: theme.fontSizes.sm,
     fontWeight: theme.fontWeights.semibold
+  },
+  photoImage: {
+    ...StyleSheet.absoluteFillObject
   },
   photoTitle: {
     color: theme.colors.text,

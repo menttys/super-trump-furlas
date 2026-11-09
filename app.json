@@ -9,6 +9,13 @@
       ["pear-runtime-react-native"],
       ["expo-font"],
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose photos for your cards.",
+          "cameraPermission": "Take photos for your cards."
+        }
+      ],
+      [
         "expo-build-properties",
         {
           "android": {
