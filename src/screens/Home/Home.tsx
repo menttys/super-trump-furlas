@@ -3,7 +3,8 @@ import { StatusBar } from 'expo-status-bar'
 import { useIsFocused, useNavigation } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
 import { useEffect, useMemo, useRef } from 'react'
-import { Image, Platform, Pressable, SectionList, Text, View } from 'react-native'
+import { Alert, Animated, Image, Platform, Pressable, SectionList, Text, View } from 'react-native'
+import { GestureHandlerRootView, Swipeable } from 'react-native-gesture-handler'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { GameCard } from '@/components/GameCard'
@@ -12,8 +13,11 @@ import { GamesRoutes, RootRoutes } from '@/navigation/routes'
 import { GamesStackParamList, RootStackParamList } from '@/navigation/types/navigation'
 import { toGameCard } from '@/utils/gameCard'
 import { toPlayState } from '@/utils/play'
+import { createRef } from '@/utils/ref'
 
 import { version } from '../../../package.json'
+
+const DELETE_SLOT = 64
 
 export function Home() {
   const { theme } = useUnistyles()
@@ -35,6 +39,17 @@ export function Home() {
       streak: streakEnd === -1 ? results.length : streakEnd
     }
   }, [orderedGames])
+
+  // Deleting removes the game row and its whole vault (history included) for good
+  const confirmDelete = (gameId: string) =>
+    Alert.alert('Delete game?', 'The game and its history will be deleted for good.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: () => send({ type: 'leaveGame', ref: createRef(), gameId })
+      }
+    ])
 
   // A game that finishes while Home is showing opens its results
   const focused = useIsFocused()
@@ -136,32 +151,53 @@ export function Home() {
           </View>
         </View>
       </View>
-      <SectionList
-        contentContainerStyle={styles.list}
-        keyboardShouldPersistTaps='handled'
-        keyExtractor={({ game }) => game.id}
-        ListEmptyComponent={
-          gamesLoaded ? (
-            <Text style={styles.empty}>No games yet. Start one from New game.</Text>
-          ) : null
-        }
-        ListFooterComponent={<Text style={styles.version}>v{version}</Text>}
-        renderItem={({ item: { game, card } }) => (
-          <GameCard
-            game={card}
-            onPress={() =>
-              card.result === 'none'
-                ? navigation.navigate(GamesRoutes.PLAY, { gameId: game.id })
-                : navigation.navigate(GamesRoutes.GAME_OVER, { gameId: game.id })
-            }
-          />
-        )}
-        renderSectionHeader={({ section }) => (
-          <Text style={styles.sectionTitle}>{section.title}</Text>
-        )}
-        sections={sections}
-        stickySectionHeadersEnabled={false}
-      />
+      <GestureHandlerRootView style={styles.container}>
+        <SectionList
+          contentContainerStyle={styles.list}
+          keyboardShouldPersistTaps='handled'
+          keyExtractor={({ game }) => game.id}
+          ListEmptyComponent={
+            gamesLoaded ? (
+              <Text style={styles.empty}>No games yet. Start one from New game.</Text>
+            ) : null
+          }
+          ListFooterComponent={<Text style={styles.version}>v{version}</Text>}
+          renderItem={({ item: { game, card } }) => (
+            <Swipeable
+              overshootRight={false}
+              renderRightActions={(progress) => (
+                // Swipeable draws this under the row, pinned to the right edge, fading with the swipe so it never pokes out past the row
+                <Animated.View style={[styles.deleteSlot, { opacity: progress }]}>
+                  <Pressable
+                    accessibilityLabel='Delete game'
+                    onPress={() => confirmDelete(game.id)}
+                    style={({ pressed }) => styles.deleteButton(pressed)}
+                  >
+                    <Image
+                      source={require('../../../assets/png/icons/bin.png')}
+                      style={[styles.deleteIcon, { tintColor: theme.colors.onPrimary }]}
+                    />
+                  </Pressable>
+                </Animated.View>
+              )}
+            >
+              <GameCard
+                game={card}
+                onPress={() =>
+                  card.result === 'none'
+                    ? navigation.navigate(GamesRoutes.PLAY, { gameId: game.id })
+                    : navigation.navigate(GamesRoutes.GAME_OVER, { gameId: game.id })
+                }
+              />
+            </Swipeable>
+          )}
+          renderSectionHeader={({ section }) => (
+            <Text style={styles.sectionTitle}>{section.title}</Text>
+          )}
+          sections={sections}
+          stickySectionHeadersEnabled={false}
+        />
+      </GestureHandlerRootView>
       <StatusBar style='light' />
     </LinearGradient>
   )
@@ -264,6 +300,24 @@ const styles = StyleSheet.create((theme, rt) => ({
     fontWeight: theme.fontWeights.semibold,
     letterSpacing: 1,
     paddingTop: theme.spacing.xs
+  },
+  deleteSlot: {
+    width: DELETE_SLOT,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  deleteButton: (pressed: boolean) => ({
+    width: theme.sizes.touchTarget,
+    height: theme.sizes.touchTarget,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.loss,
+    opacity: pressed ? 0.8 : 1
+  }),
+  deleteIcon: {
+    width: 24,
+    height: 24
   },
   list: {
     gap: theme.spacing.xs,

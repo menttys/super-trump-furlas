@@ -1,4 +1,5 @@
 import { describe, expect, it, jest } from '@jest/globals'
+import { Alert } from 'react-native'
 import { fireEvent, render } from '@testing-library/react-native'
 
 import { DECK_SIZE } from '@/hooks/useGames'
@@ -13,6 +14,18 @@ const gameWith = (...extra: object[]) =>
   makeGame({ entries: [...makeGame().entries, ...cards, ...extra] as never })
 
 jest.mock('@/hooks/useWorker', () => ({ useWorker: jest.fn() }))
+jest.mock('react-native-gesture-handler', () => {
+  const { Animated, View } = require('react-native')
+  return {
+    GestureHandlerRootView: View,
+    Swipeable: ({ children, renderRightActions }: any) => (
+      <View>
+        {children}
+        {renderRightActions(new Animated.Value(1))}
+      </View>
+    )
+  }
+})
 
 describe('Home', () => {
   it('opens a game in progress', async () => {
@@ -31,6 +44,20 @@ describe('Home', () => {
     await fireEvent.press(screen.getByText('Derby'))
 
     expect(navigation.navigate).toHaveBeenCalledWith(GamesRoutes.GAME_OVER, { gameId: 'game-1' })
+  })
+
+  it('deletes a game for good after confirming', async () => {
+    const send = mockWorker({ games: [gameWith()] })
+    const alert = jest.spyOn(Alert, 'alert')
+    const screen = await render(<Home />)
+
+    await fireEvent.press(screen.getByLabelText('Delete game'))
+    const buttons = alert.mock.calls[0][2] as { text: string; onPress?: () => void }[]
+    buttons.find((b) => b.text === 'Delete')?.onPress?.()
+
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'leaveGame', gameId: 'game-1' })
+    )
   })
 
   it('opens the join screen', async () => {
