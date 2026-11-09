@@ -1,1 +1,1 @@
-export { LandingCard } from "./LandingCard"
+export { LandingCard } from './LandingCard'

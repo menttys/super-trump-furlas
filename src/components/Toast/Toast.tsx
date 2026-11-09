@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react'
-import { Animated, Text } from 'react-native'
+import { useEffect } from 'react'
+import { Text } from 'react-native'
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { StyleSheet } from 'react-native-unistyles'
 
 import { useWorker } from '@/hooks/useWorker'
@@ -9,13 +10,14 @@ const VISIBLE_MS = 2500
 export function Toast() {
   const toast = useWorker((state) => state.toast)
   const dismissToast = useWorker((state) => state.dismissToast)
-  const opacity = useRef(new Animated.Value(0)).current
+  const opacity = useSharedValue(0)
   const id = toast?.id
+  const fade = useAnimatedStyle(() => ({ opacity: opacity.value }))
 
   useEffect(() => {
     if (id === undefined) return
-    opacity.setValue(0)
-    Animated.timing(opacity, { toValue: 1, duration: 180, useNativeDriver: true }).start()
+    opacity.value = 0
+    opacity.value = withTiming(1, { duration: 180 })
     const timer = setTimeout(() => dismissToast(id), VISIBLE_MS)
     return () => clearTimeout(timer)
   }, [id, opacity, dismissToast])
@@ -27,7 +29,7 @@ export function Toast() {
       accessibilityLiveRegion='polite'
       accessibilityRole='alert'
       pointerEvents='none'
-      style={[styles.toast(toast.kind === 'error'), { opacity }]}
+      style={[styles.toast(toast.kind === 'error'), fade]}
     >
       <Text style={styles.text}>{toast.message}</Text>
     </Animated.View>

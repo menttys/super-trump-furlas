@@ -13,3 +13,6 @@ jest.mock('@react-navigation/native', () => {
   const { navigation, route } = require('./src/screens/__tests__/helpers')
   return { useNavigation: () => navigation, useRoute: () => route, useIsFocused: () => true }
 })
+
+jest.mock('react-native-worklets', () => require('react-native-worklets/lib/module/mock'))
+jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock'))

@@ -1,1 +1,1 @@
-export { CompromisedCard } from "./CompromisedCard"
+export { CompromisedCard } from './CompromisedCard'

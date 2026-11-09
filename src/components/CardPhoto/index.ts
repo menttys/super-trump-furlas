@@ -1,1 +1,1 @@
-export { CardPhoto } from './CardPhoto';
+export { CardPhoto } from './CardPhoto'

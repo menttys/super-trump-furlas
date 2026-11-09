@@ -209,11 +209,7 @@ function startWorker() {
   activePipe = pipe
   const { setState } = useWorker
 
-  console.log('Starting worker with pipe:', pipe)
-
   const onData = (data: Uint8Array) => {
-    console.log('Received data from worker:', data)
-    console.log('Data as string:', JSON.parse(b4a.toString(data)))
     let message
     try {
       message = JSON.parse(b4a.toString(data))

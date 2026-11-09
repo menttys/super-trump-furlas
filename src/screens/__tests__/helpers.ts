@@ -47,6 +47,7 @@ export function mockWorker(state: Record<string, unknown> = {}) {
     invites: {},
     gameIds: {},
     results: {},
+    files: {},
     update: { status: 'idle' },
     error: null,
     send,

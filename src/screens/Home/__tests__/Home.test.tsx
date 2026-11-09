@@ -14,14 +14,17 @@ const gameWith = (...extra: object[]) =>
   makeGame({ entries: [...makeGame().entries, ...cards, ...extra] as never })
 
 jest.mock('@/hooks/useWorker', () => ({ useWorker: jest.fn() }))
-jest.mock('react-native-gesture-handler', () => {
-  const { Animated, View } = require('react-native')
+jest.mock('react-native-gesture-handler', () => ({
+  GestureHandlerRootView: require('react-native').View
+}))
+jest.mock('react-native-gesture-handler/ReanimatedSwipeable', () => {
+  const { View } = require('react-native')
   return {
-    GestureHandlerRootView: View,
-    Swipeable: ({ children, renderRightActions }: any) => (
+    __esModule: true,
+    default: ({ children, renderRightActions }: any) => (
       <View>
         {children}
-        {renderRightActions(new Animated.Value(1))}
+        {renderRightActions({ value: 1 })}
       </View>
     )
   }

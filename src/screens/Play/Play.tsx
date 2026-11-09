@@ -3,15 +3,16 @@ import type { NavigationProp, RouteProp } from '@react-navigation/native'
 import { LinearGradient } from 'expo-linear-gradient'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import {
-  Animated,
+import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native'
+import Animated, {
   Easing,
-  Pressable,
-  ScrollView,
-  Text,
-  useWindowDimensions,
-  View
-} from 'react-native'
+  cancelAnimation,
+  interpolate,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming
+} from 'react-native-reanimated'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { CardPhoto } from '@/components/CardPhoto'
@@ -70,7 +71,8 @@ export function Play() {
     setRevealedTick((tick) => tick + 1)
   }, [completed, navigation, params.gameId])
   // A result nobody has seen yet: render nothing of the next round until the reveal opens
-  const revealPending = completed !== undefined && revealed.current !== null && completed > revealed.current
+  const revealPending =
+    completed !== undefined && revealed.current !== null && completed > revealed.current
 
   // The follower is told calmly when the leader switches the stat they are already looking at
   const seenStat = useRef<{ round: number; id: string } | null>(null)
@@ -93,7 +95,7 @@ export function Play() {
 
   const cardRefs = useRef(new Map<string, View>())
   const previewRef = useRef<View>(null)
-  const progress = useRef(new Animated.Value(0)).current
+  const progress = useSharedValue(0)
   const [flight, setFlight] = useState<{
     id: string
     name: string
@@ -103,6 +105,31 @@ export function Play() {
     from: { x: number; y: number; width: number; height: number }
     to: { x: number; y: number; width: number; height: number }
   } | null>(null)
+
+  const flightStyle = useAnimatedStyle(() => {
+    if (!flight) return {}
+    const { from, to } = flight
+    return {
+      transform: [
+        {
+          translateX: interpolate(
+            progress.value,
+            [0, 1],
+            [0, to.x + to.width / 2 - (from.x + from.width / 2)]
+          )
+        },
+        {
+          translateY: interpolate(
+            progress.value,
+            [0, 1],
+            [0, to.y + to.height - 40 - (from.y + from.height)]
+          )
+        },
+        { scale: interpolate(progress.value, [0, 1], [1, 1.6]) }
+      ],
+      opacity: interpolate(progress.value, [0, 0.85, 1], [1, 1, 0])
+    }
+  })
 
   const pick = (card: {
     id: string
@@ -119,8 +146,8 @@ export function Play() {
     if (!slot || !target) return
     slot.measureInWindow((sx, sy, sw, sh) => {
       target.measureInWindow((tx, ty, tw, th) => {
-        progress.stopAnimation()
-        progress.setValue(0)
+        cancelAnimation(progress)
+        progress.value = 0
         setFlight({
           id: card.id,
           name: card.name,
@@ -130,14 +157,13 @@ export function Play() {
           from: { x: sx, y: sy, width: sw, height: sh },
           to: { x: tx, y: ty, width: tw, height: th }
         })
-        Animated.timing(progress, {
-          toValue: 1,
-          duration: 380,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true
-        }).start(({ finished }) => {
-          if (finished) setFlight(null)
-        })
+        progress.value = withTiming(
+          1,
+          { duration: 380, easing: Easing.out(Easing.cubic) },
+          (finished) => {
+            if (finished) runOnJS(setFlight)(null)
+          }
+        )
       })
     })
   }
@@ -451,30 +477,9 @@ export function Play() {
               left: flight.from.x,
               top: flight.from.y,
               width: flight.from.width,
-              height: flight.from.height,
-              transform: [
-                {
-                  translateX: progress.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [
-                      0,
-                      flight.to.x + flight.to.width / 2 - (flight.from.x + flight.from.width / 2)
-                    ]
-                  })
-                },
-                {
-                  translateY: progress.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [
-                      0,
-                      flight.to.y + flight.to.height - 40 - (flight.from.y + flight.from.height)
-                    ]
-                  })
-                },
-                { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [1, 1.6] }) }
-              ],
-              opacity: progress.interpolate({ inputRange: [0, 0.85, 1], outputRange: [1, 1, 0] })
-            }
+              height: flight.from.height
+            },
+            flightStyle
           ]}
         >
           <Text numberOfLines={1} style={styles.handName(false)}>

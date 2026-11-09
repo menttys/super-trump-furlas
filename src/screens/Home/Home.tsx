@@ -1,10 +1,14 @@
+import type { ReactNode } from 'react'
 import { LinearGradient } from 'expo-linear-gradient'
 import { StatusBar } from 'expo-status-bar'
 import { useIsFocused, useNavigation } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
 import { useEffect, useMemo, useRef } from 'react'
-import { Alert, Animated, Image, Platform, Pressable, SectionList, Text, View } from 'react-native'
-import { GestureHandlerRootView, Swipeable } from 'react-native-gesture-handler'
+import { Alert, Image, Platform, Pressable, SectionList, Text, View } from 'react-native'
+import { GestureHandlerRootView } from 'react-native-gesture-handler'
+import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable'
+import Animated, { useAnimatedStyle } from 'react-native-reanimated'
+import type { SharedValue } from 'react-native-reanimated'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { GameCard } from '@/components/GameCard'
@@ -167,7 +171,7 @@ export function Home() {
               overshootRight={false}
               renderRightActions={(progress) => (
                 // Swipeable draws this under the row, pinned to the right edge, fading with the swipe so it never pokes out past the row
-                <Animated.View style={[styles.deleteSlot, { opacity: progress }]}>
+                <DeleteSlot progress={progress}>
                   <Pressable
                     accessibilityLabel='Delete game'
                     onPress={() => confirmDelete(game.id)}
@@ -178,7 +182,7 @@ export function Home() {
                       style={[styles.deleteIcon, { tintColor: theme.colors.onPrimary }]}
                     />
                   </Pressable>
-                </Animated.View>
+                </DeleteSlot>
               )}
             >
               <GameCard
@@ -201,6 +205,17 @@ export function Home() {
       <StatusBar style='light' />
     </LinearGradient>
   )
+}
+
+function DeleteSlot({
+  progress,
+  children
+}: {
+  progress: SharedValue<number>
+  children: ReactNode
+}) {
+  const style = useAnimatedStyle(() => ({ opacity: progress.value }))
+  return <Animated.View style={[styles.deleteSlot, style]}>{children}</Animated.View>
 }
 
 const styles = StyleSheet.create((theme, rt) => ({

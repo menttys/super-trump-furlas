@@ -1,6 +1,13 @@
 import type { ReactNode } from 'react'
-import { useEffect, useRef } from 'react'
-import { Animated, Easing } from 'react-native'
+import { useEffect } from 'react'
+import Animated, {
+  Easing,
+  Extrapolation,
+  interpolate,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming
+} from 'react-native-reanimated'
 import type { StyleProp, ViewStyle } from 'react-native'
 
 // Only the first render decides, a card that has landed stays put when the deck re-renders
@@ -13,35 +20,19 @@ export function LandingCard({
   style?: StyleProp<ViewStyle>
   children: ReactNode
 }) {
-  const progress = useRef(new Animated.Value(animate ? 0 : 1)).current
+  const progress = useSharedValue(animate ? 0 : 1)
 
   useEffect(() => {
-    Animated.timing(progress, {
-      toValue: 1,
-      duration: 320,
-      easing: Easing.out(Easing.back(1.4)),
-      useNativeDriver: true
-    }).start()
+    progress.value = withTiming(1, { duration: 320, easing: Easing.out(Easing.back(1.4)) })
   }, [progress])
 
-  return (
-    <Animated.View
-      style={[
-        style,
-        {
-          opacity: progress.interpolate({
-            inputRange: [0, 1],
-            outputRange: [0, 1],
-            extrapolate: 'clamp'
-          }),
-          transform: [
-            { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] }) },
-            { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }
-          ]
-        }
-      ]}
-    >
-      {children}
-    </Animated.View>
-  )
+  const landing = useAnimatedStyle(() => ({
+    opacity: interpolate(progress.value, [0, 1], [0, 1], Extrapolation.CLAMP),
+    transform: [
+      { scale: interpolate(progress.value, [0, 1], [0.85, 1]) },
+      { translateY: interpolate(progress.value, [0, 1], [12, 0]) }
+    ]
+  }))
+
+  return <Animated.View style={[style, landing]}>{children}</Animated.View>
 }

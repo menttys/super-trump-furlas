@@ -3,8 +3,18 @@ import type { RouteProp } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
 import { LinearGradient } from 'expo-linear-gradient'
 import { StatusBar } from 'expo-status-bar'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Animated, Easing, Pressable, Text, View } from 'react-native'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
+import { Pressable, Text, View } from 'react-native'
+import Animated, {
+  Easing,
+  interpolate,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withTiming
+} from 'react-native-reanimated'
+import type { SharedValue } from 'react-native-reanimated'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { CardPhoto } from '@/components/CardPhoto'
@@ -31,20 +41,16 @@ export function Reveal() {
   const play = useMemo(() => (game ? toPlayState(game) : null), [game])
   const result = play?.results[params.round - 1]
 
-  const flip = useRef(new Animated.Value(0)).current
-  const verdict = useRef(new Animated.Value(0)).current
+  const flip = useSharedValue(0)
+  const verdict = useSharedValue(0)
   useEffect(() => {
-    Animated.sequence([
-      Animated.delay(350),
-      Animated.timing(flip, {
-        toValue: 1,
-        duration: FLIP_MS,
-        easing: Easing.inOut(Easing.cubic),
-        useNativeDriver: true
-      }),
-      Animated.timing(verdict, { toValue: 1, duration: 350, useNativeDriver: true })
-    ]).start()
+    flip.value = withDelay(
+      350,
+      withTiming(1, { duration: FLIP_MS, easing: Easing.inOut(Easing.cubic) })
+    )
+    verdict.value = withDelay(350 + FLIP_MS, withTiming(1, { duration: 350 }))
   }, [flip, verdict])
+  const verdictStyle = useAnimatedStyle(() => ({ opacity: verdict.value }))
 
   const total = play?.hand.length ?? 0
   const last = total > 0 && params.round >= total
@@ -120,34 +126,17 @@ export function Reveal() {
     const won = result.outcome === (mine ? 'win' : 'loss')
     const lost = result.outcome === (mine ? 'loss' : 'win')
     const rotate = mine ? '-3deg' : '3deg'
-    const front = flip.interpolate({ inputRange: [0, 1], outputRange: ['180deg', '360deg'] })
-    const back = flip.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] })
     return (
       <View style={styles.column}>
         <Text style={styles.who(mine)}>{mine ? 'You' : opponentName}</Text>
         <View style={styles.cardSlot}>
-          <Animated.View
-            style={[
-              styles.face,
-              { transform: [{ perspective: 900 }, { rotate }, { rotateY: back }] }
-            ]}
-          >
+          <Face flip={flip} rotate={rotate}>
             <View style={styles.cardBack}>
               <CardPhoto icon={false} style={StyleSheet.absoluteFill} />
               <View style={styles.seal} />
             </View>
-          </Animated.View>
-          <Animated.View
-            style={[
-              styles.face,
-              {
-                opacity: lost
-                  ? verdict.interpolate({ inputRange: [0, 1], outputRange: [1, 0.55] })
-                  : 1,
-                transform: [{ perspective: 900 }, { rotate }, { rotateY: front }]
-              }
-            ]}
-          >
+          </Face>
+          <Face dim={lost} flip={flip} front rotate={rotate} verdict={verdict}>
             <View style={styles.cardFront}>
               {card ? (
                 <GamePhoto
@@ -179,17 +168,14 @@ export function Reveal() {
                 ) : null}
               </View>
               {won ? (
-                <Animated.View
-                  pointerEvents='none'
-                  style={[styles.winnerBorder, { opacity: verdict }]}
-                />
+                <Animated.View pointerEvents='none' style={[styles.winnerBorder, verdictStyle]} />
               ) : null}
             </View>
-          </Animated.View>
+          </Face>
         </View>
         <View style={styles.tagSlot}>
           {won ? (
-            <Animated.View style={[styles.winnerTag, { opacity: verdict }]}>
+            <Animated.View style={[styles.winnerTag, verdictStyle]}>
               <Text style={styles.winnerTagText}>Winner</Text>
             </Animated.View>
           ) : result.tampered === side2tamper(side) ? (
@@ -231,7 +217,7 @@ export function Reveal() {
         </View>
       ) : null}
 
-      <Animated.View style={[styles.verdict, { opacity: verdict }]}>
+      <Animated.View style={[styles.verdict, verdictStyle]}>
         <Text style={styles.kicker}>{kicker}</Text>
         <Text style={styles.headline}>{headline}</Text>
       </Animated.View>
@@ -268,6 +254,36 @@ export function Reveal() {
 }
 
 const CARD_RATIO = 0.77
+
+// One side of a card: the back turns away as the front turns in
+function Face({
+  flip,
+  verdict,
+  rotate,
+  front = false,
+  dim = false,
+  children
+}: {
+  flip: SharedValue<number>
+  verdict?: SharedValue<number>
+  rotate: string
+  front?: boolean
+  dim?: boolean
+  children: ReactNode
+}) {
+  const style = useAnimatedStyle(() => {
+    const [from, to] = front ? [180, 360] : [0, 180]
+    return {
+      opacity: dim && verdict ? interpolate(verdict.value, [0, 1], [1, 0.55]) : 1,
+      transform: [
+        { perspective: 900 },
+        { rotate },
+        { rotateY: `${interpolate(flip.value, [0, 1], [from, to])}deg` }
+      ]
+    }
+  })
+  return <Animated.View style={[styles.face, style]}>{children}</Animated.View>
+}
 
 const styles = StyleSheet.create((theme, rt) => ({
   container: {
