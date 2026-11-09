@@ -1,0 +1,1 @@
+export { GamePhoto } from './GamePhoto'
