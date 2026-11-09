@@ -8,15 +8,18 @@ import { Pressable, ScrollView, Text, View } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { useWorker } from '@/hooks/useWorker'
-import { GamesRoutes } from '@/navigation/routes'
-import { GamesStackParamList } from '@/navigation/types/navigation'
+import { GamesRoutes, NewGameRoutes, RootRoutes, TabRoutes } from '@/navigation/routes'
+import { GamesStackParamList, RootStackParamList } from '@/navigation/types/navigation'
+import { toDeck } from '@/utils/deck'
+import { createRef } from '@/utils/ref'
 import { toPlayState } from '@/utils/play'
 
 export function GameOver() {
   const { theme } = useUnistyles()
   const navigation = useNavigation<StackNavigationProp<GamesStackParamList>>()
   const { params } = useRoute<RouteProp<GamesStackParamList, GamesRoutes.GAME_OVER>>()
-  const { games } = useWorker()
+  const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
+  const { games, send } = useWorker()
 
   const game = games.find(({ id }) => id === params.gameId)
   const play = useMemo(() => (game ? toPlayState(game) : null), [game])
@@ -44,6 +47,43 @@ export function GameOver() {
   const result = myScore > opponentScore ? 'win' : myScore < opponentScore ? 'loss' : 'draw'
   const symbol = { win: '✓', loss: '✕', draw: '=' }[result]
   const opponentName = play.opponent ?? 'Opponent'
+  const led = play.results.filter(({ leader }) => leader === 'me').length
+  const tampered = play.results.some(({ tampered: who }) => who)
+  const custom = play.stats.length > 0
+  const subtitle = tampered
+    ? 'A seal did not match, so that round scored nothing'
+    : custom
+      ? `Every seal matched · you led ${led} of ${play.results.length} rounds`
+      : 'Every seal matched. Fair game.'
+
+  // The new game keeps the stats and the cards this player added; the opponent adds theirs again
+  const rematch = () => {
+    if (!game || !play.me) return
+    const ref = createRef()
+    send({
+      type: 'createGame',
+      ref,
+      name: play.name,
+      playerName: play.me,
+      stats: play.stats,
+      deck: toDeck(game.entries)
+        .filter(({ author }) => author === game.writerKey)
+        .map(({ author: _author, ...card }) => card)
+    })
+    rootNavigation.navigate(RootRoutes.TABS, {
+      screen: TabRoutes.NEW_GAME,
+      params: {
+        screen: NewGameRoutes.INVITE,
+        params: { gameName: play.name, playerName: play.me, ref }
+      }
+    })
+  }
+
+  const newGame = () =>
+    rootNavigation.navigate(RootRoutes.TABS, {
+      screen: TabRoutes.NEW_GAME,
+      params: { screen: NewGameRoutes.NEW_GAME_FORM }
+    })
 
   return (
     <LinearGradient
@@ -69,7 +109,7 @@ export function GameOver() {
           </View>
         </View>
         <Text style={styles.title}>{title}</Text>
-        <Text style={styles.subtitle}>Every seal matched. Fair game.</Text>
+        <Text style={styles.subtitle}>{subtitle}</Text>
       </View>
 
       <ScrollView contentContainerStyle={styles.rounds} style={styles.scroll}>
@@ -102,11 +142,50 @@ export function GameOver() {
           </View>
         ))}
       </ScrollView>
+
+      <View style={styles.actions}>
+        {game?.writable && play.me ? (
+          <Pressable onPress={rematch} style={({ pressed }) => styles.primary(pressed)}>
+            <Text style={styles.primaryText}>Rematch with this deck</Text>
+          </Pressable>
+        ) : null}
+        <Pressable onPress={newGame} style={styles.outlined}>
+          <Text style={styles.outlinedText}>New game</Text>
+        </Pressable>
+      </View>
     </LinearGradient>
   )
 }
 
 const styles = StyleSheet.create((theme, rt) => ({
+  actions: {
+    gap: theme.spacing.xs
+  },
+  primary: (pressed: boolean) => ({
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: theme.sizes.button,
+    borderRadius: theme.radii.lg,
+    backgroundColor: pressed ? theme.colors.primaryActive : theme.colors.primary
+  }),
+  primaryText: {
+    color: theme.colors.onPrimary,
+    fontSize: theme.fontSizes.md,
+    fontWeight: theme.fontWeights.bold
+  },
+  outlined: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: theme.sizes.button,
+    borderWidth: theme.borderWidths.sm,
+    borderColor: theme.colors.borderStrong,
+    borderRadius: theme.radii.lg
+  },
+  outlinedText: {
+    color: theme.colors.text,
+    fontSize: theme.fontSizes.md,
+    fontWeight: theme.fontWeights.semibold
+  },
   rowRoundBox: {
     minWidth: 56
   },

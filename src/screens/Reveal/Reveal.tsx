@@ -12,7 +12,8 @@ import type { HandCard } from '@/hooks/useWorker'
 import { useWorker } from '@/hooks/useWorker'
 import { GamesRoutes } from '@/navigation/routes'
 import { GamesStackParamList } from '@/navigation/types/navigation'
-import { toPlayState } from '@/utils/play'
+import { toPlayState, valueOf } from '@/utils/play'
+import { leaderFor, playableStats } from '@/utils/stats'
 
 const FLIP_MS = 700
 const AUTO_STATS_SECONDS = 20
@@ -87,12 +88,13 @@ export function Reveal() {
   const theirPoints = result.theirValue
   const stat = result.stat
 
-  const kicker =
-    result.outcome === 'win'
+  const kicker = result.tampered
+    ? 'SEAL MISMATCH · NO POINT'
+    : result.outcome === 'win'
       ? 'YOU TAKE THE ROUND'
       : result.outcome === 'loss'
         ? `${opponentName.toUpperCase()} TAKES THE ROUND`
-        : 'THE ROUND IS A DRAW'
+        : 'TIE · NO POINT'
   const headline =
     result.outcome === 'win'
       ? `${myPoints} beats ${theirPoints}`
@@ -109,6 +111,8 @@ export function Reveal() {
     if (last) toStats()
     else navigation.goBack()
   }
+
+  const side2tamper = (side: Side) => (side === 'me' ? 'me' : 'opponent')
 
   const renderCard = (side: Side, card: HandCard | undefined) => {
     const mine = side === 'me'
@@ -153,6 +157,16 @@ export function Reveal() {
                 <Text style={styles.cardPoints(won)}>
                   {card ? (mine ? myPoints : theirPoints) : '–'}
                 </Text>
+                {card && play.stats.length > 0 ? (
+                  <View style={styles.grid}>
+                    {playableStats(play.stats).map(({ id, abbr }) => (
+                      <View key={id} style={styles.gridCell(id === stat?.id, won)}>
+                        <Text style={styles.gridAbbr}>{abbr}</Text>
+                        <Text style={styles.gridValue}>{valueOf(card, id)}</Text>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
               </View>
               {won ? (
                 <Animated.View
@@ -168,6 +182,8 @@ export function Reveal() {
             <Animated.View style={[styles.winnerTag, { opacity: verdict }]}>
               <Text style={styles.winnerTagText}>Winner</Text>
             </Animated.View>
+          ) : result.tampered === side2tamper(side) ? (
+            <Text style={styles.tamper}>Seal mismatch · round not scored</Text>
           ) : !mine ? (
             <Text style={styles.sealed}>Seal verified</Text>
           ) : null}
@@ -221,6 +237,15 @@ export function Reveal() {
           {myScore} – {theirScore}
         </Text>
         <Text style={styles.scoreName}>{opponentName}</Text>
+        {play.stats.length > 0 && !last ? (
+          <Text style={styles.nextPicker}>
+            Next:{' '}
+            {(leaderFor(params.round + 1) === 'host') === (game.hostKey === game.writerKey)
+              ? 'you pick'
+              : `${opponentName} picks`}{' '}
+            the stat
+          </Text>
+        ) : null}
       </View>
 
       <Pressable onPress={next} style={({ pressed }) => styles.button(pressed)}>
@@ -241,6 +266,44 @@ const styles = StyleSheet.create((theme, rt) => ({
     paddingHorizontal: theme.spacing.md,
     paddingTop: rt.insets.top + theme.spacing.md,
     paddingBottom: theme.sizes.tabBar + theme.spacing.md
+  },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 3,
+    marginTop: 4
+  },
+  gridCell: (chosen: boolean, won: boolean) => ({
+    flexGrow: 1,
+    alignItems: 'center',
+    paddingVertical: 2,
+    paddingHorizontal: 4,
+    borderRadius: 4,
+    backgroundColor: chosen
+      ? won
+        ? theme.colors.points
+        : theme.colors.drawSoft
+      : theme.colors.surface
+  }),
+  gridAbbr: {
+    color: theme.colors.textMuted,
+    fontSize: 8,
+    fontWeight: theme.fontWeights.bold
+  },
+  gridValue: {
+    color: theme.colors.text,
+    fontSize: theme.fontSizes.xs,
+    fontWeight: theme.fontWeights.bold
+  },
+  tamper: {
+    color: theme.colors.primary,
+    fontSize: theme.fontSizes.xs,
+    fontWeight: theme.fontWeights.bold,
+    textAlign: 'center'
+  },
+  nextPicker: {
+    color: theme.colors.textMuted,
+    fontSize: theme.fontSizes.xs
   },
   statPill: {
     alignItems: 'center',
@@ -422,6 +485,7 @@ const styles = StyleSheet.create((theme, rt) => ({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    flexWrap: 'wrap',
     gap: theme.spacing.sm,
     padding: theme.spacing.md,
     borderWidth: theme.borderWidths.sm,

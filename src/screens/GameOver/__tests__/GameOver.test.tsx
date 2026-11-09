@@ -5,6 +5,7 @@ import { GamesRoutes } from '@/navigation/routes'
 
 import {
   card,
+  entry,
   makeGame,
   mockWorker,
   navigation,
@@ -72,5 +73,30 @@ describe('GameOver', () => {
     const screen = await render(<GameOver />)
 
     expect(screen.getByText('Game not found')).toBeTruthy()
+  })
+
+  it('starts a rematch that keeps the stats and my cards', async () => {
+    const stats = [{ id: 'pace', name: 'Pace', lowerWins: false }]
+    const game = makeGame({
+      entries: [
+        entry('game', { name: 'Derby', host: 'Ann', hostWriterKey: ME, stats }),
+        card('mine', 7),
+        card('theirs', 8, THEM)
+      ] as never
+    })
+    const send = mockWorker({ games: [game] })
+    const screen = await render(<GameOver />)
+
+    await fireEvent.press(screen.getByText('Rematch with this deck'))
+
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'createGame',
+        name: 'Derby',
+        playerName: 'Ann',
+        stats,
+        deck: [expect.objectContaining({ id: 'mine' })]
+      })
+    )
   })
 })

@@ -19,6 +19,7 @@ import { NewGameStackParamList, RootStackParamList } from '@/navigation/types/na
 import { cardKey, HALF_DECK, toDeck } from '@/utils/deck'
 import { toPlayState } from '@/utils/play'
 import { createRef } from '@/utils/ref'
+import { playableStats } from '@/utils/stats'
 
 export function CreateCards() {
   const { theme } = useUnistyles()
@@ -37,6 +38,7 @@ export function CreateCards() {
   const deck = game ? toDeck(game.entries) : []
   const play = game ? toPlayState(game) : null
   const gameName = play?.name ?? 'Your game'
+  const stats = play?.stats ?? []
   // Each player adds half; the game starts once both halves are in
   const count = deck.filter(({ author }) => author === game?.writerKey).length
   const remaining = HALF_DECK - count
@@ -115,6 +117,13 @@ export function CreateCards() {
         <Text style={styles.count}>
           <Text style={styles.countStrong}>{count}</Text> of {HALF_DECK} cards
         </Text>
+        {stats.length > 0 && (
+          <Text style={styles.abbrs}>
+            {playableStats(stats)
+              .map(({ abbr }) => abbr)
+              .join(' · ')}
+          </Text>
+        )}
         <View style={styles.progress}>
           {Array.from({ length: DECK_SIZE }, (_, i) => (
             <View key={i} style={styles.segment(i < deck.length)} />
@@ -141,6 +150,16 @@ export function CreateCards() {
                 <Text numberOfLines={1} style={styles.cardName}>
                   {isRemoving(card.id) ? 'Removing…' : card.name}
                 </Text>
+                {stats.length > 0 && (
+                  <View style={styles.miniStats}>
+                    {stats.map(({ id, name }) => (
+                      <View key={id} style={styles.miniStat}>
+                        <Text style={styles.miniLabel}>{name.slice(0, 3).toUpperCase()}</Text>
+                        <Text style={styles.miniValue}>{card.values?.[id] ?? '–'}</Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
               </Pressable>
             </LandingCard>
           ))}
@@ -287,6 +306,35 @@ const styles = StyleSheet.create((theme, rt) => ({
     color: theme.colors.text,
     fontSize: theme.fontSizes.sm,
     fontWeight: theme.fontWeights.semibold
+  },
+  abbrs: {
+    color: theme.colors.textMuted,
+    fontFamily: theme.fonts.mono,
+    fontSize: theme.fontSizes.xs
+  },
+  miniStats: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 2,
+    paddingHorizontal: 4,
+    paddingBottom: 4
+  },
+  miniStat: {
+    flexGrow: 1,
+    alignItems: 'center',
+    paddingVertical: 2,
+    borderRadius: 4,
+    backgroundColor: theme.colors.surface
+  },
+  miniLabel: {
+    color: theme.colors.textMuted,
+    fontSize: 8,
+    fontWeight: theme.fontWeights.bold
+  },
+  miniValue: {
+    color: theme.colors.text,
+    fontSize: theme.fontSizes.xs,
+    fontWeight: theme.fontWeights.bold
   },
   error: {
     color: theme.colors.loss,

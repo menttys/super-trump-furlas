@@ -2,7 +2,9 @@ import { BottomTabBarProps } from '@react-navigation/bottom-tabs'
 import { Image, ImageSourcePropType, Pressable, Text, View } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
+import { useWorker } from '@/hooks/useWorker'
 import { TabRoutes } from '@/navigation/routes'
+import { toGameCard } from '@/utils/gameCard'
 
 const ICONS: Record<string, ImageSourcePropType> = {
   [TabRoutes.HOME]: require('../../assets/png/icons/games.png'),
@@ -16,6 +18,9 @@ const LABELS: Record<string, string> = {
 
 export function TabBar({ state, navigation }: BottomTabBarProps) {
   const { theme } = useUnistyles()
+  const games = useWorker((worker) => worker.games)
+  // A game is waiting on you; shown on Games while you are somewhere else
+  const waiting = games.some((game) => toGameCard(game).badge === 'yourTurn')
 
   return (
     <View style={styles.bar}>
@@ -41,7 +46,12 @@ export function TabBar({ state, navigation }: BottomTabBarProps) {
             onPress={onPress}
             style={styles.tab}
           >
-            <Image source={ICONS[route.name]} style={[styles.icon, { tintColor: color }]} />
+            <View>
+              <Image source={ICONS[route.name]} style={[styles.icon, { tintColor: color }]} />
+              {route.name === TabRoutes.HOME && waiting && !focused ? (
+                <View style={styles.dot} />
+              ) : null}
+            </View>
             <Text style={[styles.label, { color }]}>{LABELS[route.name]}</Text>
           </Pressable>
         )
@@ -63,6 +73,15 @@ const styles = StyleSheet.create((theme, rt) => ({
     flex: 1,
     alignItems: 'center',
     gap: 4
+  },
+  dot: {
+    position: 'absolute',
+    top: -3,
+    right: -6,
+    width: 8,
+    height: 8,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.points
   },
   icon: {
     width: 18,

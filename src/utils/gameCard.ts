@@ -1,6 +1,7 @@
 import type { Game, GameResult } from '@/components/GameCard'
 import type { Entry, WorkerGame } from '@/hooks/useWorker'
-import { HALF_DECK } from '@/utils/deck'
+import { DECK_SIZE } from '@/hooks/useGames'
+import { HALF_DECK, toDeck } from '@/utils/deck'
 import { toPlayState } from '@/utils/play'
 import { formatPlayed } from '@/utils/formatPlayed'
 
@@ -19,7 +20,8 @@ function parse<T>(entry: Entry | undefined): Partial<T> | null {
 
 export function toGameCard(worker: WorkerGame): Game {
   const { id, writerKey, entries } = worker
-  const { myScore, opponentScore, results } = toPlayState(worker)
+  const play = toPlayState(worker)
+  const { myScore, opponentScore, results } = play
   const score = `${myScore}-${opponentScore}`
   const finished = results.length >= HALF_DECK
   const result: GameResult = !finished
@@ -41,19 +43,40 @@ export function toGameCard(worker: WorkerGame): Game {
       detail: 'Waiting for the host',
       score,
       badge: 'none',
-      result
+      result,
+      rounds: []
     }
   }
 
   const name = meta.name ?? 'Untitled game'
   const when = meta.createdAt ? formatPlayed(meta.createdAt) : 'In a far far away time'
-  const badge: Game['badge'] = worker.writable ? 'none' : 'viewer'
-  if (meta.hostWriterKey !== writerKey) {
-    return { id, name, opponent: meta.host, detail: when, score, badge, result }
-  }
-
   const guest = parse<{ name: string }>(entries.find(({ key }) => key.startsWith(PLAYER_PREFIX)))
-  return guest
-    ? { id, name, opponent: guest.name, detail: when, score, badge, result }
-    : { id, name, detail: 'Waiting for a friend', score, badge, result }
+  const opponent = meta.hostWriterKey !== writerKey ? meta.host : guest?.name
+
+  // Where an unfinished game stands, and whether the next move is mine
+  const deckCount = toDeck(entries).length
+  const building = deckCount < DECK_SIZE
+  const myMove =
+    !building &&
+    !play.myPicked &&
+    (play.leader === 'me' || play.leader === null || play.opponentPicked)
+  const badge: Game['badge'] = !worker.writable
+    ? 'viewer'
+    : finished || !myMove
+      ? 'none'
+      : 'yourTurn'
+  const playedByThem =
+    play.leader === 'opponent' && play.stat && opponent
+      ? ` · ${opponent} played ${play.stat.name}`
+      : ''
+  const detail = finished
+    ? when
+    : !opponent
+      ? 'Waiting for a friend'
+      : building
+        ? `Building deck · ${deckCount} of ${DECK_SIZE}`
+        : `Round ${play.round}${playedByThem}`
+  const strip = Array.from({ length: HALF_DECK }, (_, i) => results[i]?.outcome ?? 'none')
+
+  return { id, name, opponent, detail, score, badge, result, rounds: strip, initial: opponent?.[0] }
 }

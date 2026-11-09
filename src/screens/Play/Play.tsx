@@ -18,10 +18,12 @@ import { CardPhoto } from '@/components/CardPhoto'
 import { CompromisedCard } from '@/components/CompromisedCard'
 import { ConfirmCodeCard } from '@/components/ConfirmCodeCard'
 import { useLeaveGame } from '@/hooks/useLeaveGame'
+import { useSeals } from '@/hooks/useSeals'
 import { useWorker } from '@/hooks/useWorker'
 import { GamesRoutes } from '@/navigation/routes'
 import { GamesStackParamList } from '@/navigation/types/navigation'
 import { toPlayState, valueOf } from '@/utils/play'
+import { createSalt, sealOf } from '@/utils/seal'
 import { playableStats } from '@/utils/stats'
 
 // The picked card is a share of the screen height; shorter screens scroll
@@ -36,7 +38,10 @@ export function Play() {
   const { leave, leaving, leaveError } = useLeaveGame(() => navigation.goBack())
 
   const game = games.find(({ id }) => id === params.gameId)
-  const play = useMemo(() => (game ? toPlayState(game) : null), [game])
+  const secrets = useSeals((state) => state.secrets)
+  const keepSecret = useSeals((state) => state.keep)
+  const forgetSecret = useSeals((state) => state.forget)
+  const play = useMemo(() => (game ? toPlayState(game, secrets) : null), [game, secrets])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   // The leader's own choice before Ready; once Ready the saved lead record wins
   const [chosenStatId, setChosenStatId] = useState<string | null>(null)
@@ -61,6 +66,25 @@ export function Play() {
     if (seen === null || completed <= seen) return
     navigation.navigate(GamesRoutes.REVEAL, { gameId: params.gameId, round: completed })
   }, [completed, navigation, params.gameId])
+
+  // The follower is told calmly when the leader switches the stat they are already looking at
+  const seenStat = useRef<{ round: number; id: string } | null>(null)
+  const [changedFrom, setChangedFrom] = useState<string | null>(null)
+  const followerStatId = play && play.leader === 'opponent' ? play.statId : null
+  useEffect(() => {
+    if (!play || !followerStatId) {
+      seenStat.current = null
+      setChangedFrom(null)
+      return
+    }
+    const seen = seenStat.current
+    if (seen && seen.round === play.round && seen.id !== followerStatId) {
+      setChangedFrom(seen.id)
+    } else if (!seen || seen.round !== play.round) {
+      setChangedFrom(null)
+    }
+    seenStat.current = { round: play.round, id: followerStatId }
+  }, [play, followerStatId])
 
   const cardRefs = useRef(new Map<string, View>())
   const previewRef = useRef<View>(null)
@@ -146,7 +170,7 @@ export function Play() {
   const selected = play.hand.find(({ id }) => id === selectedId)
   // Values leave the hand slot for the big card once picked; the big card shows them after landing
   const arrived = !!selected && flight?.id !== selected.id
-  const confirmed = savedPickId !== null && savedPickId === selectedId
+  const confirmed = play.myPicked
   const waitingForOpponent = !play.opponentPicked
   const opponentName = opponentLabel
 
@@ -166,17 +190,21 @@ export function Play() {
         value: JSON.stringify({ statId: activeStat.id })
       })
     }
+    // Only the seal goes into the vault; the card and salt stay here until both players are Ready
+    const salt = createSalt()
+    keepSecret(game.id, play.round, selected.id, salt)
     send({
       type: 'add',
       gameId: game.id,
       key: play.pickKey,
-      value: JSON.stringify({ cardId: selected.id })
+      value: JSON.stringify({ seal: sealOf(selected.id, salt) })
     })
   }
 
   // Only possible while the opponent hasn't picked, otherwise the round is sealed
   const unselect = () => {
     send({ type: 'remove', gameId: game.id, key: play.pickKey })
+    forgetSecret(game.id, play.round)
     setSelectedId(null)
   }
 
@@ -264,6 +292,12 @@ export function Play() {
           <Text style={styles.step}>
             Pick the card with the {play.stat.lowerWins ? 'lowest' : 'best'} {play.stat.name} (
             {play.stat.lowerWins ? 'lower' : 'higher'} wins)
+          </Text>
+        ) : null}
+
+        {changedFrom && play.stat && !iLead ? (
+          <Text style={styles.note}>
+            {opponentName} changed the stat to {play.stat.name}
           </Text>
         ) : null}
 
@@ -370,7 +404,7 @@ export function Play() {
             >
               <Text style={styles.buttonText(!!selected && !play.locked && !confirmed)}>
                 {play.locked
-                  ? 'Locked in'
+                  ? 'Both ready · revealing…'
                   : custom && iLead && statName
                     ? `Play ${statName} · Ready`
                     : 'Ready'}
@@ -472,6 +506,10 @@ const styles = StyleSheet.create((theme, rt) => ({
     fontSize: theme.fontSizes.sm,
     fontWeight: theme.fontWeights.semibold
   }),
+  note: {
+    color: theme.colors.opponent,
+    fontSize: theme.fontSizes.sm
+  },
   stepBlock: {
     gap: theme.spacing.xs
   },

@@ -65,6 +65,7 @@ export type WorkerRequest =
       playerName: string
       cards?: HandCard[]
       stats?: StatDef[]
+      deck?: HandCard[]
       role?: InviteRole
     }
   | { type: 'createInvite'; ref: string; gameId: string; role: InviteRole }

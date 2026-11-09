@@ -2,6 +2,7 @@ import { NavigationContainer } from '@react-navigation/native'
 import type { StackCardInterpolationProps } from '@react-navigation/stack'
 import { createStackNavigator } from '@react-navigation/stack'
 
+import { useAutoReveal } from '@/hooks/useSeals'
 import { CardForm } from '@/screens/CardForm'
 
 import JoinGameStack from './JoinGameStack'
@@ -32,6 +33,7 @@ const sheetInterpolator = ({ current, layouts }: StackCardInterpolationProps) =>
 })
 
 export default function RootStack() {
+  useAutoReveal()
   return (
     <NavigationContainer>
       <Stack.Navigator screenOptions={{ headerShown: false }}>

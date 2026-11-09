@@ -248,7 +248,7 @@ vaultReady.catch((err) => sendError('boot', err))
 // making them a writer of the base. Asking for the other role replaces the open invite
 const createInvite = (pass, role) => pass.createInvite({ readOnly: role === 'viewer' })
 
-async function createGame({ ref, name, playerName, cards, stats, role }) {
+async function createGame({ ref, name, playerName, cards, deck, stats, role }) {
   const dirname = `game-${Date.now()}`
   const id = await openVault(dirname)
   const { pass, store: passStore } = games.get(id)
@@ -264,6 +264,10 @@ async function createGame({ ref, name, playerName, cards, stats, role }) {
         ...(Array.isArray(stats) && stats.length ? { stats } : {})
       })
     )
+    // A rematch carries over the host's own cards, now authored by this vault's writer
+    for (const card of Array.isArray(deck) ? deck : []) {
+      await pass.add(`card:${card.id}`, JSON.stringify({ ...card, author: hex(pass.writerKey) }))
+    }
     if (cards?.length) {
       await pass.add(`${HAND_PREFIX}${hex(pass.writerKey)}`, JSON.stringify({ cards }))
     }

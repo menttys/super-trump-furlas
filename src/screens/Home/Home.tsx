@@ -2,12 +2,12 @@ import { LinearGradient } from 'expo-linear-gradient'
 import { StatusBar } from 'expo-status-bar'
 import { useIsFocused, useNavigation } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { FlatList, Image, Platform, Pressable, Text, View } from 'react-native'
+import { useEffect, useMemo, useRef } from 'react'
+import { Image, Platform, Pressable, SectionList, Text, View } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
-import { GAME_CARD_HEIGHT, GameCard } from '@/components/GameCard'
-import { useWorker, type WorkerGame } from '@/hooks/useWorker'
+import { GameCard } from '@/components/GameCard'
+import { useWorker } from '@/hooks/useWorker'
 import { GamesRoutes, RootRoutes } from '@/navigation/routes'
 import { GamesStackParamList, RootStackParamList } from '@/navigation/types/navigation'
 import { toGameCard } from '@/utils/gameCard'
@@ -57,16 +57,14 @@ export function Home() {
     if (gameId) navigation.navigate(GamesRoutes.GAME_OVER, { gameId })
   }, [games, gamesLoaded, focused, navigation])
 
-  const keyExtractor = useCallback(({ id }: WorkerGame) => id, [])
-
-  const getItemLayout = useCallback(
-    (_: ArrayLike<WorkerGame> | null | undefined, index: number) => ({
-      length: GAME_CARD_HEIGHT,
-      offset: (GAME_CARD_HEIGHT + theme.spacing.xs) * index,
-      index
-    }),
-    [theme.spacing.xs]
-  )
+  // Games still being played come first, finished ones after
+  const sections = useMemo(() => {
+    const cards = orderedGames.map((game) => ({ game, card: toGameCard(game) }))
+    return [
+      { title: 'IN PROGRESS', data: cards.filter(({ card }) => card.result === 'none') },
+      { title: 'FINISHED', data: cards.filter(({ card }) => card.result !== 'none') }
+    ].filter(({ data }) => data.length > 0)
+  }, [orderedGames])
 
   const updateMessage =
     status === 'updating'
@@ -137,29 +135,32 @@ export function Home() {
             <Text style={styles.statLabel}>Win streak</Text>
           </View>
         </View>
-
-        <Text style={styles.sectionTitle}>GAMES</Text>
       </View>
-      <FlatList
+      <SectionList
         contentContainerStyle={styles.list}
-        data={orderedGames}
         keyboardShouldPersistTaps='handled'
-        getItemLayout={getItemLayout}
-        keyExtractor={keyExtractor}
+        keyExtractor={({ game }) => game.id}
+        ListEmptyComponent={
+          gamesLoaded ? (
+            <Text style={styles.empty}>No games yet. Start one from New game.</Text>
+          ) : null
+        }
         ListFooterComponent={<Text style={styles.version}>v{version}</Text>}
-        renderItem={({ item }) => {
-          const game = toGameCard(item)
-          return (
-            <GameCard
-              game={game}
-              onPress={() =>
-                game.result === 'none'
-                  ? navigation.navigate(GamesRoutes.PLAY, { gameId: item.id })
-                  : navigation.navigate(GamesRoutes.GAME_OVER, { gameId: item.id })
-              }
-            />
-          )
-        }}
+        renderItem={({ item: { game, card } }) => (
+          <GameCard
+            game={card}
+            onPress={() =>
+              card.result === 'none'
+                ? navigation.navigate(GamesRoutes.PLAY, { gameId: game.id })
+                : navigation.navigate(GamesRoutes.GAME_OVER, { gameId: game.id })
+            }
+          />
+        )}
+        renderSectionHeader={({ section }) => (
+          <Text style={styles.sectionTitle}>{section.title}</Text>
+        )}
+        sections={sections}
+        stickySectionHeadersEnabled={false}
       />
       <StatusBar style='light' />
     </LinearGradient>
@@ -261,12 +262,18 @@ const styles = StyleSheet.create((theme, rt) => ({
     color: theme.colors.textMuted,
     fontSize: theme.fontSizes.xs,
     fontWeight: theme.fontWeights.semibold,
-    letterSpacing: 1
+    letterSpacing: 1,
+    paddingTop: theme.spacing.xs
   },
   list: {
     gap: theme.spacing.xs,
     paddingHorizontal: theme.spacing.md,
     paddingBottom: theme.spacing.md
+  },
+  empty: {
+    color: theme.colors.textMuted,
+    fontSize: theme.fontSizes.sm,
+    textAlign: 'center'
   },
   version: {
     color: theme.colors.textMuted,
