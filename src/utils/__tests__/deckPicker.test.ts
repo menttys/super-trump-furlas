@@ -43,7 +43,7 @@ describe('statAbbreviations', () => {
         { id: 'f', name: 'fuel', lowerWins: false },
         { id: 'o', name: 'Overhead', lowerWins: true }
       ])
-    ).toBe('FUE · OVE · OVR')
-    expect(statAbbreviations(undefined)).toBe('OVR')
+    ).toBe('FUE · OVE · OVE')
+    expect(statAbbreviations(undefined)).toBe('OVE')
   })
 })

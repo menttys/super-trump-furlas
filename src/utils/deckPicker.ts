@@ -1,4 +1,5 @@
 import type { SavedDeck } from '@/hooks/useWorker'
+import { OVERALL_STAT, statAbbr } from '@/utils/stats'
 import type { StatDef } from '@/utils/stats'
 
 export enum DeckSort {
@@ -31,12 +32,7 @@ export function pickableDecks(decks: SavedDeck[], query: string, sort: DeckSort)
   return [...matches].sort(COMPARATORS[sort])
 }
 
-const OVERALL_ABBREVIATION = 'OVR'
-
-// "Fuel, Overhead" → "FUE · OVE · OVR": a short preview of what a deck plays on
+// "Fuel, Speed" → "FUE · SPE · OVE": a short preview of what a deck plays on, Overall last
 export function statAbbreviations(stats: StatDef[] | undefined): string {
-  return [
-    ...(stats ?? []).map((stat) => stat.name.trim().slice(0, 3).toUpperCase()),
-    OVERALL_ABBREVIATION
-  ].join(' · ')
+  return [...(stats ?? []), OVERALL_STAT].map(({ name }) => statAbbr(name)).join(' · ')
 }

@@ -84,7 +84,7 @@ describe('NewGame', () => {
 
     await fireEvent.press(screen.getByText('Change'))
     await fireEvent.press(screen.getByText('Aviões'))
-    expect(screen.getByText('10 cards · FUE · OVR')).toBeTruthy()
+    expect(screen.getByText('10 cards · FUE · OVE')).toBeTruthy()
 
     await fireEvent.changeText(screen.getByPlaceholderText('Pick your name on the game'), 'Ann')
     await fireEvent.press(screen.getByText('Create game & invite'))

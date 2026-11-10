@@ -9,7 +9,11 @@ import { DECK_SORTS, DeckSort, pickableDecks, statAbbreviations } from '@/utils/
 const NEW_DECK = 'new-deck'
 // Fills the last row so a lone deck keeps its column width
 const SPACER = 'spacer'
-const THUMBNAIL_TILES = 4
+// A 2×2 grid of card-shaped tiles, numbered so each one gets its own colour
+const THUMBNAIL_ROWS = [
+  [0, 1],
+  [2, 3]
+]
 
 type DeckPickerProps = {
   visible: boolean
@@ -80,15 +84,19 @@ export function DeckPicker({
         style={styles.tile(item.id === selectedId)}
       >
         <View style={styles.thumbnail}>
-          {Array.from({ length: THUMBNAIL_TILES }, (_, tile) => (
-            <CardPhoto
-              icon={false}
-              key={tile}
-              style={[
-                styles.thumbnailTile,
-                { backgroundColor: tints[tintIndex(item.id, tile, tints.length)] }
-              ]}
-            />
+          {THUMBNAIL_ROWS.map((row) => (
+            <View key={row.join()} style={styles.thumbnailRow}>
+              {row.map((tile) => (
+                <CardPhoto icon={false} key={tile} style={styles.thumbnailTile}>
+                  <View
+                    style={[
+                      styles.thumbnailTint,
+                      { backgroundColor: tints[tintIndex(item.id, tile, tints.length)] }
+                    ]}
+                  />
+                </CardPhoto>
+              ))}
+            </View>
           ))}
         </View>
         <Text numberOfLines={1} style={styles.tileTitle}>
@@ -233,6 +241,7 @@ const styles = StyleSheet.create((theme, rt) => ({
   },
   tile: (selected: boolean) => ({
     flex: 1,
+    justifyContent: 'flex-start',
     gap: 4,
     padding: theme.spacing.xs,
     borderWidth: selected ? theme.borderWidths.md : theme.borderWidths.sm,
@@ -266,17 +275,23 @@ const styles = StyleSheet.create((theme, rt) => ({
     fontWeight: theme.fontWeights.bold
   },
   thumbnail: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: 2,
     marginBottom: 4,
     overflow: 'hidden',
     borderRadius: theme.radii.md
   },
+  thumbnailRow: {
+    flexDirection: 'row',
+    gap: 2
+  },
   thumbnailTile: {
-    width: '49%',
-    aspectRatio: 1.6,
-    flexGrow: 1
+    flex: 1,
+    aspectRatio: 1.6
+  },
+  // The stripes art is opaque, so the deck colour sits on top and lets the stripes show through
+  thumbnailTint: {
+    ...StyleSheet.absoluteFillObject,
+    opacity: 0.55
   },
   tileTitle: {
     color: theme.colors.text,
