@@ -12,6 +12,7 @@ import { useLeaveGame } from '@/hooks/useLeaveGame'
 import { useWorker } from '@/hooks/useWorker'
 import { GamesRoutes, NewGameRoutes, RootRoutes, TabRoutes } from '@/navigation/routes'
 import { RootStackParamList } from '@/navigation/types/navigation'
+import { isDeckLocked } from '@/utils/deck'
 import { toPlayState } from '@/utils/play'
 
 function getWaitingMessage(joinedAsPlayer: boolean, wasPlayer: boolean, hostName: string) {
@@ -33,6 +34,7 @@ export function JoinGame() {
 
   const joined = games.find(({ id }) => id === joinedId)
   const self = joined?.players.find(({ writerKey }) => writerKey === joined.writerKey)
+  const locked = !!joined && isDeckLocked(joined.entries)
   const bothConfirmed = !!self?.confirmed && self.peerConfirmed
   const hostName = (joined && toPlayState(joined).opponent) ?? 'the host'
 
@@ -52,12 +54,19 @@ export function JoinGame() {
 
   useEffect(() => {
     if (!joinedId || !bothConfirmed) return
+    if (locked) {
+      navigation.navigate(RootRoutes.TABS, {
+        screen: TabRoutes.HOME,
+        params: { screen: GamesRoutes.PLAY, params: { gameId: joinedId }, initial: false }
+      })
+      return
+    }
     navigation.navigate(RootRoutes.TABS, {
       screen: TabRoutes.NEW_GAME,
       // The invited player adds cards to the shared deck before playing
       params: { screen: NewGameRoutes.CREATE_CARDS, params: { gameId: joinedId } }
     })
-  }, [joinedId, bothConfirmed, navigation])
+  }, [joinedId, locked, bothConfirmed, navigation])
 
   const { leave, leaving, leaveError } = useLeaveGame(() =>
     navigation.navigate(RootRoutes.TABS, {

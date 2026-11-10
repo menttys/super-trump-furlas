@@ -96,6 +96,9 @@ describe('WorkerProvider', () => {
     const { unmount } = await mount()
     const pipe = getPipe()
     await unmount()
+    // Asking for the saved decks on start is the only write before the unmount
+    expect(pipe.write).toHaveBeenCalledWith(JSON.stringify({ type: 'listTemplates' }))
+    jest.mocked(pipe.write).mockClear()
     expect(pipe.listenerCount('data')).toBe(0)
     expect(pipe.listenerCount('error')).toBe(0)
     useWorker.getState().send({ type: 'remove', gameId: 'g', key: 'k' })

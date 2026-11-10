@@ -248,11 +248,93 @@ vaultReady.catch((err) => sendError('boot', err))
 // making them a writer of the base. Asking for the other role replaces the open invite
 const createInvite = (pass, role) => pass.createInvite({ readOnly: role === 'viewer' })
 
-async function createGame({ ref, name, playerName, cards, deck, stats, role }) {
+// Saved decks are device-local: a JSON file per deck and one JPEG per card photo, so they
+// outlive the game they came from and never replicate
+const CARD_PREFIX = 'card:'
+const templatesDir = () => path.join(pear.storage, 'templates')
+const templateFile = (id) => path.join(templatesDir(), `${id}.json`)
+const templatePhoto = (id, cardId) => path.join(templatesDir(), `${id}-${cardId}.jpg`)
+
+function readTemplate(id) {
+  try {
+    return JSON.parse(b4a.toString(fs.readFileSync(templateFile(id))))
+  } catch {
+    return null
+  }
+}
+
+function listTemplates() {
+  let names = []
+  try {
+    names = fs.readdirSync(templatesDir())
+  } catch {
+    return []
+  }
+  return names
+    .filter((file) => file.endsWith('.json'))
+    .map((file) => readTemplate(file.slice(0, -5)))
+    .filter(Boolean)
+    .map(({ id, name, stats, cards, savedAt }) => ({
+      id,
+      name,
+      stats,
+      savedAt,
+      count: cards.length,
+      cards: cards.map(({ id: cardId, name: cardName }) => ({ id: cardId, name: cardName }))
+    }))
+    .sort((a, b) => b.savedAt - a.savedAt)
+}
+
+const pushTemplates = () => send({ type: 'templates', templates: listTemplates() })
+
+async function saveTemplate(gameId) {
+  const pass = requireGame(gameId)
+  const records = await pass.list().toArray()
+  const meta = JSON.parse(records.find(({ key }) => key === GAME_KEY)?.value ?? '{}')
+  const id = String(Date.now())
+  const cards = []
+  const photos = []
+  for (const { key, value } of records) {
+    if (!key.startsWith(CARD_PREFIX)) continue
+    const { author, ...card } = JSON.parse(value)
+    const record = await pass.get(key)
+    cards.push(card)
+    if (record?.file) photos.push([card.id, record.file])
+  }
+  if (!cards.length) throw new Error('This game has no cards to save')
+  fs.mkdirSync(templatesDir(), { recursive: true })
+  for (const [cardId, file] of photos) fs.writeFileSync(templatePhoto(id, cardId), file)
+  fs.writeFileSync(
+    templateFile(id),
+    JSON.stringify({
+      id,
+      name: meta.name ?? 'Saved deck',
+      stats: meta.stats,
+      cards: cards.map((card) => ({ ...card, hasPhoto: photos.some(([p]) => p === card.id) })),
+      savedAt: Date.now()
+    })
+  )
+  pushTemplates()
+}
+
+function deleteTemplate(id) {
+  const template = readTemplate(id)
+  if (!template) throw new Error('Unknown saved deck')
+  for (const card of template.cards) {
+    fs.rmSync(templatePhoto(id, card.id), { force: true })
+  }
+  fs.rmSync(templateFile(id), { force: true })
+  pushTemplates()
+}
+
+async function createGame({ ref, name, playerName, cards, deck, stats, role, templateId }) {
+  const template = templateId ? readTemplate(templateId) : null
+  if (templateId && !template) throw new Error('Unknown saved deck')
   const dirname = `game-${Date.now()}`
   const id = await openVault(dirname)
   const { pass, store: passStore } = games.get(id)
   try {
+    const gameStats = template ? template.stats : stats
     await pass.add(
       GAME_KEY,
       JSON.stringify({
@@ -261,12 +343,29 @@ async function createGame({ ref, name, playerName, cards, deck, stats, role }) {
         hostWriterKey: hex(pass.writerKey),
         createdAt: Date.now(),
         // Locked once the game starts: the host's stat definitions, Overall is implicit
-        ...(Array.isArray(stats) && stats.length ? { stats } : {})
+        ...(Array.isArray(gameStats) && gameStats.length ? { stats: gameStats } : {}),
+        // A saved deck arrives complete, so the guest never creates cards
+        ...(template ? { deckLocked: true } : {})
       })
     )
     // A rematch carries over the host's own cards, now authored by this vault's writer
     for (const card of Array.isArray(deck) ? deck : []) {
       await pass.add(`card:${card.id}`, JSON.stringify({ ...card, author: hex(pass.writerKey) }))
+    }
+    for (const { hasPhoto, ...card } of template?.cards ?? []) {
+      let file
+      if (hasPhoto) {
+        try {
+          file = fs.readFileSync(templatePhoto(template.id, card.id))
+        } catch {
+          file = undefined
+        }
+      }
+      await pass.add(
+        `${CARD_PREFIX}${card.id}`,
+        JSON.stringify({ ...card, author: hex(pass.writerKey) }),
+        file
+      )
     }
     if (cards?.length) {
       await pass.add(`${HAND_PREFIX}${hex(pass.writerKey)}`, JSON.stringify({ cards }))
@@ -396,6 +495,17 @@ async function handle(message) {
       send({ type: 'file', gameId: message.gameId, key: message.key, data: file })
       break
     }
+    case 'listTemplates':
+      pushTemplates()
+      break
+    case 'saveTemplate':
+      await saveTemplate(message.gameId)
+      sendDone(message)
+      break
+    case 'deleteTemplate':
+      deleteTemplate(message.templateId)
+      sendDone(message)
+      break
     case 'join':
       await join(message.invite, message.playerName)
       break

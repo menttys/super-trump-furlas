@@ -7,6 +7,19 @@ export const HALF_DECK = DECK_SIZE / 2
 
 export type DeckCard = HandCard & { author: string }
 
+const GAME_KEY = 'game'
+
+// A game started from a saved deck arrives with all its cards, written by the host alone
+export function isDeckLocked(entries: Entry[]): boolean {
+  const entry = entries.find(({ key }) => key === GAME_KEY)
+  if (!entry) return false
+  try {
+    return JSON.parse(entry.value)?.deckLocked === true
+  } catch {
+    return false
+  }
+}
+
 // Cards are single records so both players can add to the deck without overwriting each other
 export function cardKey(id: string) {
   return `${CARD_PREFIX}${id}`
@@ -47,9 +60,11 @@ export function toDeck(entries: Entry[]): DeckCard[] {
     }
   }
   const perAuthor = new Map<string, number>()
+  const locked = isDeckLocked(entries)
   return cards
     .sort((a, b) => a.id.localeCompare(b.id))
     .filter(({ author }) => {
+      if (locked) return true
       const count = perAuthor.get(author) ?? 0
       perAuthor.set(author, count + 1)
       return count < HALF_DECK

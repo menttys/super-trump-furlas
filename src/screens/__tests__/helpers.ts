@@ -42,6 +42,7 @@ export function mockWorker(state: Record<string, unknown> = {}) {
   const send = jest.fn()
   ;(useWorker as unknown as jest.Mock).mockReturnValue({
     games: [],
+    templates: [],
     gamesLoaded: true,
     joining: false,
     invites: {},

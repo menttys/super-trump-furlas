@@ -7,10 +7,11 @@ import { useMemo } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
+import { useSaveTemplate } from '@/hooks/useSaveTemplate'
 import { useWorker } from '@/hooks/useWorker'
 import { GamesRoutes, NewGameRoutes, RootRoutes, TabRoutes } from '@/navigation/routes'
 import { GamesStackParamList, RootStackParamList } from '@/navigation/types/navigation'
-import { toDeck } from '@/utils/deck'
+import { isDeckLocked, toDeck } from '@/utils/deck'
 import { createRef } from '@/utils/ref'
 import { toPlayState } from '@/utils/play'
 
@@ -41,6 +42,7 @@ export function GameOver() {
   const { params } = useRoute<RouteProp<GamesStackParamList, GamesRoutes.GAME_OVER>>()
   const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const { games, send } = useWorker()
+  const { save, saving, saved } = useSaveTemplate()
 
   const game = games.find(({ id }) => id === params.gameId)
   const play = useMemo(() => (game ? toPlayState(game) : null), [game])
@@ -90,6 +92,9 @@ export function GameOver() {
       }
     })
   }
+
+  // Worth saving once someone was invited: the deck and name can start the next game as they are
+  const canSave = !!game && game.players.length > 0 && !isDeckLocked(game.entries)
 
   const newGame = () =>
     rootNavigation.navigate(RootRoutes.TABS, {
@@ -159,6 +164,17 @@ export function GameOver() {
         {game?.writable && play.me ? (
           <Pressable onPress={rematch} style={({ pressed }) => styles.primary(pressed)}>
             <Text style={styles.primaryText}>Rematch with this deck</Text>
+          </Pressable>
+        ) : null}
+        {canSave && game ? (
+          <Pressable
+            disabled={saving || saved}
+            onPress={() => save(game.id)}
+            style={styles.outlined}
+          >
+            <Text style={styles.outlinedText}>
+              {saved ? 'Deck saved ✓' : saving ? 'Saving…' : 'Save deck for later'}
+            </Text>
           </Pressable>
         ) : null}
         <Pressable onPress={newGame} style={styles.outlined}>

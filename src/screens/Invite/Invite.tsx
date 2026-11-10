@@ -15,6 +15,7 @@ import { useLeaveGame } from '@/hooks/useLeaveGame'
 import { useWorker } from '@/hooks/useWorker'
 import type { InviteRole } from '@/hooks/useWorker'
 import { GamesRoutes, NewGameRoutes, RootRoutes, TabRoutes } from '@/navigation/routes'
+import { isDeckLocked } from '@/utils/deck'
 import { NewGameStackParamList, RootStackParamList } from '@/navigation/types/navigation'
 
 const shorten = (value: string) =>
@@ -59,6 +60,14 @@ export function Invite() {
 
   const addCards = () => {
     if (!gameId) return
+    // A saved deck is already complete, so the game starts without creating cards
+    if (game && isDeckLocked(game.entries)) {
+      navigation.navigate(RootRoutes.TABS, {
+        screen: TabRoutes.HOME,
+        params: { screen: GamesRoutes.PLAY, params: { gameId }, initial: false }
+      })
+      return
+    }
     navigation.navigate(RootRoutes.TABS, {
       screen: TabRoutes.NEW_GAME,
       params: { screen: NewGameRoutes.CREATE_CARDS, params: { gameId } }

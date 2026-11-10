@@ -56,6 +56,15 @@ export type WorkerGame = {
   entries: Entry[]
 }
 
+export type SavedDeck = {
+  id: string
+  name: string
+  stats?: StatDef[]
+  savedAt: number
+  count: number
+  cards: { id: string; name: string }[]
+}
+
 export type UpdateStatus =
   'idle' | 'updating' | 'updated' | 'applying' | 'applied' | 'incompatible' | 'failed'
 
@@ -69,7 +78,12 @@ export type WorkerRequest =
       stats?: StatDef[]
       deck?: HandCard[]
       role?: InviteRole
+      // Starts the game from a saved deck: all cards are seeded and the guest adds none
+      templateId?: string
     }
+  | { type: 'listTemplates' }
+  | { type: 'saveTemplate'; gameId: string; ref?: string }
+  | { type: 'deleteTemplate'; templateId: string; ref?: string }
   | { type: 'createInvite'; ref: string; gameId: string; role: InviteRole }
   | { type: 'confirmPlayer'; gameId: string; writerKey: string }
   | { type: 'rejectPlayer'; gameId: string; writerKey: string }
@@ -80,7 +94,7 @@ export type WorkerRequest =
   | { type: 'getFile'; gameId: string; key: string }
   | { type: 'applyUpdate' }
 
-export type AckAction = 'add' | 'remove' | 'leaveGame'
+export type AckAction = 'add' | 'remove' | 'leaveGame' | 'saveTemplate' | 'deleteTemplate'
 
 export type RequestResult = {
   status: 'pending' | 'done' | 'error'
@@ -93,7 +107,9 @@ export type Toast = { id: number; kind: 'success' | 'error'; message: string }
 const TOAST_MESSAGES: Record<AckAction, { done?: string; error: string }> = {
   add: { done: 'Card added', error: 'Could not add card' },
   remove: { done: 'Card removed', error: 'Could not remove card' },
-  leaveGame: { error: 'Could not leave game' }
+  leaveGame: { error: 'Could not leave game' },
+  saveTemplate: { done: 'Deck saved', error: 'Could not save deck' },
+  deleteTemplate: { done: 'Deck deleted', error: 'Could not delete deck' }
 }
 
 // The worklet owns the Corestore directories and holds their file locks, and it cannot be
@@ -128,6 +144,7 @@ function getPipe() {
 
 type WorkerState = {
   games: WorkerGame[]
+  templates: SavedDeck[]
   gamesLoaded: boolean
   joining: boolean
   files: Record<string, string | null>
@@ -145,10 +162,9 @@ let activePipe: FramedStream | null = null
 let toastId = 0
 
 function trackedRequest(request: WorkerRequest) {
-  if (request.type !== 'add' && request.type !== 'remove' && request.type !== 'leaveGame') {
-    return null
-  }
-  return request.ref ? { ref: request.ref, action: request.type } : null
+  const tracked = ['add', 'remove', 'leaveGame', 'saveTemplate', 'deleteTemplate']
+  if (!tracked.includes(request.type) || !('ref' in request)) return null
+  return request.ref ? { ref: request.ref, action: request.type as AckAction } : null
 }
 
 // A request settles once, and its toast lives here so the outcome is still reported when the
@@ -173,6 +189,7 @@ function settle(ref: string, status: 'done' | 'error', message?: string) {
 
 export const useWorker = create<WorkerState>((set) => ({
   games: [],
+  templates: [],
   gamesLoaded: false,
   joining: false,
   files: {},
@@ -209,6 +226,9 @@ function startWorker() {
   activePipe = pipe
   const { setState } = useWorker
 
+  // Saved decks live in the worker, so ask for them as soon as the pipe is up
+  pipe.write(JSON.stringify({ type: 'listTemplates' }))
+
   const onData = (data: Uint8Array) => {
     let message
     try {
@@ -221,6 +241,9 @@ function startWorker() {
     switch (message.type) {
       case 'games':
         setState({ games: message.games, gamesLoaded: true })
+        break
+      case 'templates':
+        setState({ templates: message.templates })
         break
       case 'joining':
         setState({ joining: message.active })

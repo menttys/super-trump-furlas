@@ -7,8 +7,10 @@ import { Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { useWorker } from '@/hooks/useWorker'
+import type { SavedDeck } from '@/hooks/useWorker'
 import { NewGameRoutes } from '@/navigation/routes'
 import { NewGameStackParamList } from '@/navigation/types/navigation'
+import { createRef } from '@/utils/ref'
 import { MAX_STATS, MAX_STAT_NAME, statId, validateStatName } from '@/utils/stats'
 import type { StatDef } from '@/utils/stats'
 
@@ -20,14 +22,33 @@ export function NewGame() {
   const { theme } = useUnistyles()
   const navigation =
     useNavigation<StackNavigationProp<NewGameStackParamList, NewGameRoutes.NEW_GAME_FORM>>()
-  const { send } = useWorker()
+  const { send, templates } = useWorker()
+  const [deckId, setDeckId] = useState<string | null>(null)
   const [gameName, setGameName] = useState('')
   const [playerName, setPlayerName] = useState('')
   const [stats, setStats] = useState<StatDef[]>([])
   const [draft, setDraft] = useState('')
   const [statError, setStatError] = useState<string | null>(null)
 
-  const canCreate = gameName.trim().length > 0 && playerName.trim().length > 0 && stats.length > 0
+  const deck = templates.find(({ id }) => id === deckId)
+  const canCreate =
+    gameName.trim().length > 0 && playerName.trim().length > 0 && (!!deck || stats.length > 0)
+
+  // A saved deck brings its name and stats along; picking it again goes back to a blank game
+  const pickDeck = (picked: SavedDeck) => {
+    if (picked.id === deckId) {
+      setDeckId(null)
+      return
+    }
+    setDeckId(picked.id)
+    setGameName(picked.name)
+    setStats(picked.stats ?? [])
+  }
+
+  const deleteDeck = (id: string) => {
+    if (id === deckId) setDeckId(null)
+    send({ type: 'deleteTemplate', templateId: id, ref: createRef() })
+  }
 
   const addStat = () => {
     const error = validateStatName(draft, stats)
@@ -54,13 +75,14 @@ export function NewGame() {
 
   const create = () => {
     if (!canCreate) return
-    const ref = `${Date.now()}`
+    const ref = createRef()
     send({
       type: 'createGame',
       ref,
       name: gameName.trim(),
       playerName: playerName.trim(),
-      stats: stats.map((stat) => ({ ...stat, name: stat.name.trim() }))
+      stats: stats.map((stat) => ({ ...stat, name: stat.name.trim() })),
+      ...(deck ? { templateId: deck.id } : {})
     })
     navigation.navigate(NewGameRoutes.INVITE, {
       gameName: gameName.trim(),
@@ -84,6 +106,34 @@ export function NewGame() {
       >
         <Text style={styles.title}>What are you playing with?</Text>
 
+        {templates.length > 0 && (
+          <>
+            <Text style={styles.label}>Start from a saved deck</Text>
+            <Text style={styles.helper}>
+              Your opponent joins with the cards already in the deck and doesn't add any.
+            </Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <View style={styles.decks}>
+                {templates.map((saved) => (
+                  <View key={saved.id} style={styles.deck(saved.id === deckId)}>
+                    <Pressable onPress={() => pickDeck(saved)}>
+                      <Text style={styles.deckName}>{saved.name}</Text>
+                      <Text style={styles.helper}>{saved.count} cards</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityLabel={`Delete ${saved.name}`}
+                      hitSlop={8}
+                      onPress={() => deleteDeck(saved.id)}
+                    >
+                      <Text style={styles.removeText}>✕</Text>
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+            </ScrollView>
+          </>
+        )}
+
         <Text style={styles.label}>Game name</Text>
         <TextInput
           onChangeText={setGameName}
@@ -93,76 +143,85 @@ export function NewGame() {
           value={gameName}
         />
 
-        <View style={styles.statsHeader}>
-          <Text style={styles.label}>Card stats</Text>
-          <Text style={styles.counter}>
-            {stats.length} of {MAX_STATS} + Overall
+        {deck ? (
+          <Text style={styles.helper}>
+            Stats and {deck.count} cards come from “{deck.name}”.
           </Text>
-        </View>
-        <Text style={styles.helper}>
-          Type a name and tap Add, up to four stats. Each round, the leading player picks one to
-          play.
-        </Text>
-        <View style={styles.statsBox}>
-          {stats.map((stat, index) => (
-            <View key={stat.id} style={styles.statRow}>
-              <Text style={styles.badge}>{index + 1}</Text>
-              <TextInput
-                maxLength={MAX_STAT_NAME}
-                onChangeText={(text) => renameStat(stat.id, text)}
-                style={styles.statName}
-                value={stat.name}
-              />
-              <Pressable onPress={() => toggleStat(stat.id)} style={styles.pill}>
-                <Text style={styles.pillText}>
-                  {stat.lowerWins ? '↓ Lower wins' : '↑ Higher wins'}
-                </Text>
-              </Pressable>
-              <Pressable
-                accessibilityLabel={`Remove ${stat.name}`}
-                onPress={() => removeStat(stat.id)}
-                style={styles.remove}
-              >
-                <Text style={styles.removeText}>✕</Text>
-              </Pressable>
+        ) : null}
+        {!deck && (
+          <>
+            <View style={styles.statsHeader}>
+              <Text style={styles.label}>Card stats</Text>
+              <Text style={styles.counter}>
+                {stats.length} of {MAX_STATS} + Overall
+              </Text>
             </View>
-          ))}
-          {stats.length < MAX_STATS && (
-            <View style={styles.addBox}>
-              <View style={styles.addRow}>
-                <TextInput
-                  maxLength={MAX_STAT_NAME}
-                  onChangeText={(text) => {
-                    setDraft(text)
-                    setStatError(null)
-                  }}
-                  onSubmitEditing={addStat}
-                  placeholder={STAT_PLACEHOLDER}
-                  placeholderTextColor={theme.colors.textMuted}
-                  returnKeyType='done'
-                  style={styles.addInput}
-                  value={draft}
-                />
-                <Pressable
-                  disabled={draft.trim().length === 0}
-                  onPress={addStat}
-                  style={styles.addButton(draft.trim().length > 0)}
-                >
-                  <Text style={styles.addButtonText}>+ Add</Text>
-                </Pressable>
+            <Text style={styles.helper}>
+              Type a name and tap Add, up to four stats. Each round, the leading player picks one to
+              play.
+            </Text>
+            <View style={styles.statsBox}>
+              {stats.map((stat, index) => (
+                <View key={stat.id} style={styles.statRow}>
+                  <Text style={styles.badge}>{index + 1}</Text>
+                  <TextInput
+                    maxLength={MAX_STAT_NAME}
+                    onChangeText={(text) => renameStat(stat.id, text)}
+                    style={styles.statName}
+                    value={stat.name}
+                  />
+                  <Pressable onPress={() => toggleStat(stat.id)} style={styles.pill}>
+                    <Text style={styles.pillText}>
+                      {stat.lowerWins ? '↓ Lower wins' : '↑ Higher wins'}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityLabel={`Remove ${stat.name}`}
+                    onPress={() => removeStat(stat.id)}
+                    style={styles.remove}
+                  >
+                    <Text style={styles.removeText}>✕</Text>
+                  </Pressable>
+                </View>
+              ))}
+              {stats.length < MAX_STATS && (
+                <View style={styles.addBox}>
+                  <View style={styles.addRow}>
+                    <TextInput
+                      maxLength={MAX_STAT_NAME}
+                      onChangeText={(text) => {
+                        setDraft(text)
+                        setStatError(null)
+                      }}
+                      onSubmitEditing={addStat}
+                      placeholder={STAT_PLACEHOLDER}
+                      placeholderTextColor={theme.colors.textMuted}
+                      returnKeyType='done'
+                      style={styles.addInput}
+                      value={draft}
+                    />
+                    <Pressable
+                      disabled={draft.trim().length === 0}
+                      onPress={addStat}
+                      style={styles.addButton(draft.trim().length > 0)}
+                    >
+                      <Text style={styles.addButtonText}>+ Add</Text>
+                    </Pressable>
+                  </View>
+                  {statError && <Text style={styles.error}>{statError}</Text>}
+                  <Text style={styles.helper}>{MAX_STATS - stats.length} more can be added</Text>
+                </View>
+              )}
+              <View style={styles.overall}>
+                <Text style={styles.overallCheck}>✓</Text>
+                <View style={styles.overallText}>
+                  <Text style={styles.overallTitle}>Overall</Text>
+                  <Text style={styles.overallSub}>Always on every card · can be played too</Text>
+                </View>
               </View>
-              {statError && <Text style={styles.error}>{statError}</Text>}
-              <Text style={styles.helper}>{MAX_STATS - stats.length} more can be added</Text>
             </View>
-          )}
-          <View style={styles.overall}>
-            <Text style={styles.overallCheck}>✓</Text>
-            <View style={styles.overallText}>
-              <Text style={styles.overallTitle}>Overall</Text>
-              <Text style={styles.overallSub}>Always on every card · can be played too</Text>
-            </View>
-          </View>
-        </View>
+          </>
+        )}
 
         <Text style={styles.label}>Your name in this game</Text>
         <TextInput
@@ -201,6 +260,23 @@ const styles = StyleSheet.create((theme, rt) => ({
     fontFamily: theme.fonts.display,
     fontSize: theme.fontSizes.xl,
     fontWeight: theme.fontWeights.bold
+  },
+  decks: {
+    flexDirection: 'row',
+    gap: theme.spacing.xs
+  },
+  deck: (selected: boolean) => ({
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+    padding: theme.spacing.sm,
+    borderWidth: theme.borderWidths.sm,
+    borderColor: selected ? theme.colors.primary : theme.colors.borderStrong,
+    borderRadius: theme.radii.lg
+  }),
+  deckName: {
+    color: theme.colors.text,
+    fontWeight: theme.fontWeights.semibold
   },
   statsHeader: {
     flexDirection: 'row',
