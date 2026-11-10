@@ -108,63 +108,65 @@ export function Home() {
       start={{ x: 0, y: 0 }}
       style={styles.container}
     >
-      <View style={styles.header}>
-        <View style={styles.titleRow}>
-          <Image
-            source={require('../../../assets/png/illustrations/logo.png')}
-            style={styles.logo}
-          />
-          <Text style={styles.title}>Your games</Text>
-          <Pressable
-            accessibilityLabel='Join with an invite'
-            onPress={() => rootNavigation.navigate(RootRoutes.JOIN_GAME)}
-            style={({ pressed }) => styles.joinButton(pressed)}
-          >
-            <Image
-              source={require('../../../assets/png/icons/anchor.png')}
-              style={[styles.joinIcon, { tintColor: theme.colors.onPrimary }]}
-            />
-            <Text style={styles.joinButtonText}>Join</Text>
-          </Pressable>
-        </View>
-
-        {updateMessage && (
-          <View style={styles.updateRow}>
-            <Text style={styles.updateText}>{updateMessage}</Text>
-            {(status === 'updated' || applying) && (
-              <Pressable
-                disabled={applying}
-                onPress={() => send({ type: 'applyUpdate' })}
-                style={({ pressed }) => styles.updateButton(pressed || applying)}
-              >
-                <Text style={styles.updateButtonText}>
-                  {applying ? 'Updating...' : 'Apply update'}
-                </Text>
-              </Pressable>
-            )}
-          </View>
-        )}
-
-        <View style={styles.stats}>
-          <View style={styles.stat(theme.colors.winSoft, theme.colors.winBorder)}>
-            <Text style={styles.statValue(theme.colors.win)}>{stats.won}</Text>
-            <Text style={styles.statLabel}>Won</Text>
-          </View>
-          <View style={styles.stat(theme.colors.lossSoft, theme.colors.lossBorder)}>
-            <Text style={styles.statValue(theme.colors.loss)}>{stats.lost}</Text>
-            <Text style={styles.statLabel}>Lost</Text>
-          </View>
-          <View style={styles.stat(theme.colors.surface, theme.colors.border)}>
-            <Text style={styles.statValue(theme.colors.points)}>{stats.streak}</Text>
-            <Text style={styles.statLabel}>Win streak</Text>
-          </View>
-        </View>
-      </View>
       <GestureHandlerRootView style={styles.container}>
         <SectionList
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps='handled'
           keyExtractor={({ game }) => game.id}
+          ListHeaderComponent={
+            <View style={styles.header}>
+              <View style={styles.titleRow}>
+                <Image
+                  source={require('../../../assets/png/illustrations/logo.png')}
+                  style={styles.logo}
+                />
+                <Text style={styles.title}>Your games</Text>
+                <Pressable
+                  accessibilityLabel='Join with an invite'
+                  onPress={() => rootNavigation.navigate(RootRoutes.JOIN_GAME)}
+                  style={({ pressed }) => styles.joinButton(pressed)}
+                >
+                  <Image
+                    source={require('../../../assets/png/icons/anchor.png')}
+                    style={[styles.joinIcon, { tintColor: theme.colors.onPrimary }]}
+                  />
+                  <Text style={styles.joinButtonText}>Join</Text>
+                </Pressable>
+              </View>
+
+              {updateMessage && (
+                <View style={styles.updateRow}>
+                  <Text style={styles.updateText}>{updateMessage}</Text>
+                  {(status === 'updated' || applying) && (
+                    <Pressable
+                      disabled={applying}
+                      onPress={() => send({ type: 'applyUpdate' })}
+                      style={({ pressed }) => styles.updateButton(pressed || applying)}
+                    >
+                      <Text style={styles.updateButtonText}>
+                        {applying ? 'Updating...' : 'Apply update'}
+                      </Text>
+                    </Pressable>
+                  )}
+                </View>
+              )}
+
+              <View style={styles.stats}>
+                <View style={styles.stat(theme.colors.winSoft, theme.colors.winBorder)}>
+                  <Text style={styles.statValue(theme.colors.win)}>{stats.won}</Text>
+                  <Text style={styles.statLabel}>Won</Text>
+                </View>
+                <View style={styles.stat(theme.colors.lossSoft, theme.colors.lossBorder)}>
+                  <Text style={styles.statValue(theme.colors.loss)}>{stats.lost}</Text>
+                  <Text style={styles.statLabel}>Lost</Text>
+                </View>
+                <View style={styles.stat(theme.colors.surface, theme.colors.border)}>
+                  <Text style={styles.statValue(theme.colors.points)}>{stats.streak}</Text>
+                  <Text style={styles.statLabel}>Win streak</Text>
+                </View>
+              </View>
+            </View>
+          }
           ListEmptyComponent={
             gamesLoaded ? (
               <Text style={styles.empty}>No games yet. Start one from New game.</Text>
@@ -190,14 +192,17 @@ export function Home() {
                 </DeleteSlot>
               )}
             >
-              <GameCard
-                game={card}
-                onPress={() =>
-                  card.result === 'none'
-                    ? navigation.navigate(GamesRoutes.PLAY, { gameId: game.id })
-                    : navigation.navigate(GamesRoutes.GAME_OVER, { gameId: game.id })
-                }
-              />
+              {/* The row spans the full width so the delete slot opens at the screen edge; the card keeps its gutter */}
+              <View style={styles.row}>
+                <GameCard
+                  game={card}
+                  onPress={() =>
+                    card.result === 'none'
+                      ? navigation.navigate(GamesRoutes.PLAY, { gameId: game.id })
+                      : navigation.navigate(GamesRoutes.GAME_OVER, { gameId: game.id })
+                  }
+                />
+              </View>
             </Swipeable>
           )}
           renderSectionHeader={({ section }) => (
@@ -319,7 +324,11 @@ const styles = StyleSheet.create((theme, rt) => ({
     fontSize: theme.fontSizes.xs,
     fontWeight: theme.fontWeights.semibold,
     letterSpacing: 1,
-    paddingTop: theme.spacing.xs
+    paddingTop: theme.spacing.xs,
+    paddingHorizontal: theme.spacing.md
+  },
+  row: {
+    paddingHorizontal: theme.spacing.md
   },
   deleteSlot: {
     width: DELETE_SLOT,
@@ -341,10 +350,10 @@ const styles = StyleSheet.create((theme, rt) => ({
   },
   list: {
     gap: theme.spacing.xs,
-    paddingHorizontal: theme.spacing.md,
     paddingBottom: theme.spacing.md
   },
   empty: {
+    paddingHorizontal: theme.spacing.md,
     color: theme.colors.textMuted,
     fontSize: theme.fontSizes.sm,
     textAlign: 'center'
