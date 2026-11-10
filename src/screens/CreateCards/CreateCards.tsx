@@ -2,15 +2,14 @@ import { useNavigation, useRoute } from '@react-navigation/native'
 import type { RouteProp } from '@react-navigation/native'
 import type { CompositeNavigationProp } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
-import { LinearGradient } from 'expo-linear-gradient'
-import { StatusBar } from 'expo-status-bar'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
-import { StyleSheet, useUnistyles } from 'react-native-unistyles'
+import { StyleSheet } from 'react-native-unistyles'
 
 import { GamePhoto } from '@/components/GamePhoto'
 import { CompromisedCard } from '@/components/CompromisedCard'
 import { LandingCard } from '@/components/LandingCard'
+import { ScreenBackground } from '@/components/ScreenBackground'
 import { SkeletonGroup } from '@/components/Skeleton'
 import { DECK_SIZE } from '@/hooks/useGames'
 import { useLeaveGame } from '@/hooks/useLeaveGame'
@@ -32,7 +31,6 @@ function getStartLabel(complete: boolean, mineDone: boolean, remaining: number) 
 }
 
 export function CreateCards() {
-  const { theme } = useUnistyles()
   const navigation =
     useNavigation<
       CompositeNavigationProp<
@@ -109,13 +107,7 @@ export function CreateCards() {
   }
 
   return (
-    <LinearGradient
-      colors={[theme.colors.gradientStart, theme.colors.gradientEnd]}
-      end={{ x: 1, y: 1 }}
-      start={{ x: 0, y: 0 }}
-      style={styles.container}
-    >
-      <StatusBar style='light' />
+    <ScreenBackground diagonal style={styles.container}>
       <Pressable onPress={() => navigation.goBack()} style={styles.back}>
         <Text style={styles.backText}>‹ Back</Text>
       </Pressable>
@@ -220,7 +212,7 @@ export function CreateCards() {
           <Text style={styles.buttonText(complete)}>{startLabel}</Text>
         </Pressable>
       </View>
-    </LinearGradient>
+    </ScreenBackground>
   )
 }
 

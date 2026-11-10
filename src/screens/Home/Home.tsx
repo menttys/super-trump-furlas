@@ -1,6 +1,4 @@
 import type { ReactNode } from 'react'
-import { LinearGradient } from 'expo-linear-gradient'
-import { StatusBar } from 'expo-status-bar'
 import { useIsFocused, useNavigation } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
 import { useEffect, useMemo, useRef } from 'react'
@@ -12,6 +10,7 @@ import type { SharedValue } from 'react-native-reanimated'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { GameCard } from '@/components/GameCard'
+import { ScreenBackground } from '@/components/ScreenBackground'
 import { LoadingBoundary, LoadingMessage, SkeletonGroup } from '@/components/Skeleton'
 import { useWorker } from '@/hooks/useWorker'
 import type { UpdateStatus } from '@/hooks/useWorker'
@@ -104,12 +103,7 @@ export function Home() {
   )
 
   return (
-    <LinearGradient
-      colors={[theme.colors.gradientStart, theme.colors.gradientEnd]}
-      end={{ x: 1, y: 1 }}
-      start={{ x: 0, y: 0 }}
-      style={styles.container}
-    >
+    <ScreenBackground diagonal style={styles.container}>
       <GestureHandlerRootView style={styles.container}>
         <SectionList
           contentContainerStyle={styles.list}
@@ -229,8 +223,7 @@ export function Home() {
           stickySectionHeadersEnabled={false}
         />
       </GestureHandlerRootView>
-      <StatusBar style='light' />
-    </LinearGradient>
+    </ScreenBackground>
   )
 }
 

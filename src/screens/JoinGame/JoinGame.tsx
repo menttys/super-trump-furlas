@@ -1,13 +1,12 @@
 import { useNavigation } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
-import { LinearGradient } from 'expo-linear-gradient'
-import { StatusBar } from 'expo-status-bar'
 import { useEffect, useRef, useState } from 'react'
 import { Pressable, ScrollView, Text, TextInput } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { CompromisedCard } from '@/components/CompromisedCard'
 import { ConfirmCodeCard } from '@/components/ConfirmCodeCard'
+import { ScreenBackground } from '@/components/ScreenBackground'
 import { useLeaveGame } from '@/hooks/useLeaveGame'
 import { useWorker } from '@/hooks/useWorker'
 import { GamesRoutes, NewGameRoutes, RootRoutes, TabRoutes } from '@/navigation/routes'
@@ -89,13 +88,7 @@ export function JoinGame() {
   }
 
   return (
-    <LinearGradient
-      colors={[theme.colors.gradientStart, theme.colors.gradientEnd]}
-      end={{ x: 1, y: 1 }}
-      start={{ x: 0, y: 0 }}
-      style={styles.container}
-    >
-      <StatusBar style='light' />
+    <ScreenBackground diagonal style={styles.container}>
       <ScrollView
         automaticallyAdjustKeyboardInsets
         contentContainerStyle={styles.content}
@@ -169,7 +162,7 @@ export function JoinGame() {
           </>
         )}
       </ScrollView>
-    </LinearGradient>
+    </ScreenBackground>
   )
 }
 

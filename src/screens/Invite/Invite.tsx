@@ -1,16 +1,15 @@
 import { useIsFocused, useNavigation, useRoute } from '@react-navigation/native'
 import type { RouteProp } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
-import { LinearGradient } from 'expo-linear-gradient'
 import * as Clipboard from 'expo-clipboard'
-import { StatusBar } from 'expo-status-bar'
 import { useEffect, useRef, useState } from 'react'
 import { Pressable, ScrollView, Share, Text, View } from 'react-native'
-import { StyleSheet, useUnistyles } from 'react-native-unistyles'
+import { StyleSheet } from 'react-native-unistyles'
 
 import { CompromisedCard } from '@/components/CompromisedCard'
 import { ConfirmCodeCard } from '@/components/ConfirmCodeCard'
 import { RolePicker } from '@/components/RolePicker'
+import { ScreenBackground } from '@/components/ScreenBackground'
 import { Skeleton } from '@/components/Skeleton'
 import { useLeaveGame } from '@/hooks/useLeaveGame'
 import { useWorker } from '@/hooks/useWorker'
@@ -23,7 +22,6 @@ const shorten = (value: string) =>
   value.length > 16 ? `${value.slice(0, 8)}…${value.slice(-7)}` : value
 
 export function Invite() {
-  const { theme } = useUnistyles()
   const { invites, gameIds, games, send, error: workerError } = useWorker()
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const { params } = useRoute<RouteProp<NewGameStackParamList, NewGameRoutes.INVITE>>()
@@ -89,13 +87,7 @@ export function Invite() {
   }
 
   return (
-    <LinearGradient
-      colors={[theme.colors.gradientStart, theme.colors.gradientEnd]}
-      end={{ x: 1, y: 1 }}
-      start={{ x: 0, y: 0 }}
-      style={styles.container}
-    >
-      <StatusBar style='light' />
+    <ScreenBackground diagonal style={styles.container}>
       <ScrollView
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps='handled'
@@ -181,7 +173,7 @@ export function Invite() {
           <Text style={styles.primaryText}>Add cards</Text>
         </Pressable>
       </ScrollView>
-    </LinearGradient>
+    </ScreenBackground>
   )
 }
 

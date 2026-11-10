@@ -1,13 +1,12 @@
 import { useNavigation, useRoute } from '@react-navigation/native'
 import type { RouteProp } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
-import { LinearGradient } from 'expo-linear-gradient'
-import { StatusBar } from 'expo-status-bar'
 import { useMemo } from 'react'
 import { Image, Pressable, ScrollView, Text, View } from 'react-native'
-import { StyleSheet, useUnistyles } from 'react-native-unistyles'
+import { StyleSheet } from 'react-native-unistyles'
 
 import { useSaveTemplate } from '@/hooks/useSaveTemplate'
+import { ScreenBackground } from '@/components/ScreenBackground'
 import { SkeletonGroup } from '@/components/Skeleton'
 import { useWorker } from '@/hooks/useWorker'
 import { GamesRoutes, NewGameRoutes, RootRoutes, TabRoutes } from '@/navigation/routes'
@@ -46,7 +45,6 @@ function getSubtitle(tampered: boolean, custom: boolean, led: number, rounds: nu
 }
 
 export function GameOver() {
-  const { theme } = useUnistyles()
   const navigation = useNavigation<StackNavigationProp<GamesStackParamList>>()
   const { params } = useRoute<RouteProp<GamesStackParamList, GamesRoutes.GAME_OVER>>()
   const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
@@ -60,10 +58,7 @@ export function GameOver() {
 
   if (!play) {
     return (
-      <LinearGradient
-        colors={[theme.colors.gradientStart, theme.colors.gradientEnd]}
-        style={styles.container}
-      >
+      <ScreenBackground style={styles.container}>
         {/* The game can't be told missing until every vault has opened */}
         {ready ? (
           <Text style={styles.muted}>Game not found</Text>
@@ -72,7 +67,7 @@ export function GameOver() {
             <GameOverSkeleton />
           </SkeletonGroup>
         )}
-      </LinearGradient>
+      </ScreenBackground>
     )
   }
 
@@ -119,13 +114,7 @@ export function GameOver() {
     })
 
   return (
-    <LinearGradient
-      colors={[theme.colors.gradientStart, theme.colors.gradientEnd]}
-      end={{ x: 1, y: 1 }}
-      start={{ x: 0, y: 0 }}
-      style={styles.container}
-    >
-      <StatusBar style='light' />
+    <ScreenBackground diagonal style={styles.container}>
       <View style={styles.header}>
         <Pressable accessibilityLabel='Back' hitSlop={12} onPress={back}>
           <Text style={styles.back}>←</Text>
@@ -205,7 +194,7 @@ export function GameOver() {
           </View>
         ))}
       </ScrollView>
-    </LinearGradient>
+    </ScreenBackground>
   )
 }
 

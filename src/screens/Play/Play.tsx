@@ -1,10 +1,10 @@
 import { useNavigation, useRoute } from '@react-navigation/native'
 import type { NavigationProp, RouteProp } from '@react-navigation/native'
-import { StatusBar } from 'expo-status-bar'
 import { useEffect, useMemo, useState } from 'react'
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native'
 import { StyleSheet } from 'react-native-unistyles'
 
+import { ScreenBackground } from '@/components/ScreenBackground'
 import { SkeletonGroup } from '@/components/Skeleton'
 import { useCardFlight } from '@/hooks/useCardFlight'
 import { useLeaveGame } from '@/hooks/useLeaveGame'
@@ -31,7 +31,6 @@ import { FlyingCard } from './FlyingCard'
 import { Hand } from './Hand'
 import { PickedCard } from './PickedCard'
 import { PlayActions } from './PlayActions'
-import { PlayBackground } from './PlayBackground'
 import { PlayHeader } from './PlayHeader'
 import { PlaySkeleton } from './PlaySkeleton'
 import { StatPicker } from './StatPicker'
@@ -71,31 +70,30 @@ export function Play() {
   )
   const { flight, flightStyle, previewRef, registerCardRef, fly } = useCardFlight()
 
-  // A result nobody has seen yet: render nothing of the next round until the reveal opens
-  if (revealPending) return <PlayBackground />
+  if (revealPending) {
+    return <ScreenBackground />
+  }
 
-  // The game can't be told missing until every vault has opened
   if (!loaded && (!game || !play)) {
     return (
-      <PlayBackground>
+      <ScreenBackground>
         <View style={styles.content}>
           <SkeletonGroup>
             <PlaySkeleton />
           </SkeletonGroup>
         </View>
-      </PlayBackground>
+      </ScreenBackground>
     )
   }
 
   if (!game || !play) {
     return (
-      <PlayBackground>
+      <ScreenBackground>
         <Pressable onPress={() => navigation.goBack()} style={styles.back}>
           <Text style={styles.backText}>‹ Back</Text>
         </Pressable>
-        {/* The worker drops the game from its list just before it confirms the leave */}
         <Text style={styles.muted}>{leaving ? 'Leaving…' : 'Game not found'}</Text>
-      </PlayBackground>
+      </ScreenBackground>
     )
   }
 
@@ -113,7 +111,6 @@ export function Play() {
     statValue(card, activeStat)
   const opponentName = play.opponent ?? 'Your opponent'
   const selected = play.hand.find(({ id }) => id === selectedId)
-  // Values leave the hand slot for the big card once picked; the big card shows them after landing
   const arrived = !!selected && flight?.id !== selected.id
   const confirmed = play.myPicked
   const waitingForLead = custom && !iLead && !play.stat
@@ -130,7 +127,6 @@ export function Play() {
   })
 
   const pick = (card: HandCard) => {
-    // A follower can't choose before the lead is in: they need to know the stat
     if (!game.writable || card.id === selectedId || waitingForLead) return
     setSelectedId(card.id)
     fly(card)
@@ -146,7 +142,6 @@ export function Play() {
         value: JSON.stringify({ statId: activeStat.id })
       })
     }
-    // Only the seal goes into the vault; the card and salt stay here until both players are Ready
     const salt = createSalt()
     keepSecret(game.id, play.round, selected.id, salt)
     send({
@@ -157,7 +152,6 @@ export function Play() {
     })
   }
 
-  // Only possible while the opponent hasn't picked, otherwise the round is sealed
   const unselect = () => {
     send({ type: 'remove', gameId: game.id, key: play.pickKey })
     forgetSecret(game.id, play.round)
@@ -167,8 +161,7 @@ export function Play() {
   const cardHeight = windowHeight * CARD_HEIGHT_RATIO
 
   return (
-    <PlayBackground diagonal>
-      <StatusBar style='light' />
+    <ScreenBackground diagonal>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <PlayHeader
           custom={custom}
@@ -253,7 +246,7 @@ export function Play() {
       {flight ? (
         <FlyingCard flight={flight} style={flightStyle} value={valueOfCard(flight)} />
       ) : null}
-    </PlayBackground>
+    </ScreenBackground>
   )
 }
 
