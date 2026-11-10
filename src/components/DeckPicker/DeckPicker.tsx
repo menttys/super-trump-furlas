@@ -1,5 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Alert, FlatList, Modal, Pressable, Text, TextInput, View } from 'react-native'
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
+import { scheduleOnRN } from 'react-native-worklets'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { CardPhoto } from '@/components/CardPhoto'
@@ -7,6 +9,10 @@ import type { SavedDeck } from '@/hooks/useWorker'
 import { DECK_SORTS, DeckSort, pickableDecks, statAbbreviations } from '@/utils/deckPicker'
 
 const NEW_DECK = 'new-deck'
+const OPEN_DURATION = 260
+const CLOSE_DURATION = 200
+// Where the sheet starts before its height is measured: far enough to be off screen
+const OFFSCREEN = 2000
 // Fills the last row so a lone deck keeps its column width
 const SPACER = 'spacer'
 // A 2×2 grid of card-shaped tiles, numbered so each one gets its own colour
@@ -45,6 +51,27 @@ export function DeckPicker({
   const { theme } = useUnistyles()
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState(DeckSort.RECENT)
+  // The Modal stays mounted while the sheet slides out, then unmounts
+  const [mounted, setMounted] = useState(visible)
+  const progress = useSharedValue(0)
+  const sheetHeight = useSharedValue(OFFSCREEN)
+
+  useEffect(() => {
+    if (visible) {
+      setMounted(true)
+      progress.value = withTiming(1, { duration: OPEN_DURATION })
+      return
+    }
+    progress.value = withTiming(0, { duration: CLOSE_DURATION }, (finished) => {
+      if (finished) scheduleOnRN(setMounted, false)
+    })
+  }, [visible, progress])
+
+  // The backdrop only fades; the sheet alone slides
+  const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.value }))
+  const sheetStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: (1 - progress.value) * sheetHeight.value }]
+  }))
 
   const matches = pickableDecks(decks, query, sort)
   const tiles: Tile[] = [
@@ -110,10 +137,17 @@ export function DeckPicker({
   }
 
   return (
-    <Modal animationType='slide' onRequestClose={onClose} transparent visible={visible}>
+    <Modal animationType='none' onRequestClose={onClose} transparent visible={mounted}>
       <View style={styles.container}>
-        <Pressable accessibilityLabel='Close' onPress={onClose} style={styles.backdrop} />
-        <View style={styles.sheet}>
+        <Animated.View style={[styles.backdrop, backdropStyle]}>
+          <Pressable accessibilityLabel='Close' onPress={onClose} style={styles.backdropPress} />
+        </Animated.View>
+        <Animated.View
+          onLayout={({ nativeEvent }) => {
+            sheetHeight.value = nativeEvent.layout.height
+          }}
+          style={[styles.sheet, sheetStyle]}
+        >
           <View style={styles.handle} />
           <View style={styles.header}>
             <Text style={styles.title}>Choose a deck</Text>
@@ -158,7 +192,7 @@ export function DeckPicker({
             numColumns={2}
             renderItem={renderTile}
           />
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   )
@@ -172,6 +206,9 @@ const styles = StyleSheet.create((theme, rt) => ({
   backdrop: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: theme.colors.surfaceInset
+  },
+  backdropPress: {
+    flex: 1
   },
   sheet: {
     maxHeight: '85%',
