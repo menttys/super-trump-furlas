@@ -64,4 +64,33 @@ describe('NewGame', () => {
     expect(send).not.toHaveBeenCalled()
     expect(navigation.navigate).not.toHaveBeenCalled()
   })
+
+  it('picks a saved deck from the sheet and starts the game from it', async () => {
+    const send = mockWorker({
+      templates: [
+        {
+          id: 'deck-1',
+          name: 'Aviões',
+          stats: [{ id: 'fuel', name: 'Fuel', lowerWins: false }],
+          savedAt: 1,
+          plays: 0,
+          playedAt: 1,
+          count: 10,
+          cards: []
+        }
+      ]
+    })
+    const screen = await render(<NewGame />)
+
+    await fireEvent.press(screen.getByText('Change'))
+    await fireEvent.press(screen.getByText('Aviões'))
+    expect(screen.getByText('10 cards · FUE · OVR')).toBeTruthy()
+
+    await fireEvent.changeText(screen.getByPlaceholderText('Pick your name on the game'), 'Ann')
+    await fireEvent.press(screen.getByText('Create game & invite'))
+
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'createGame', name: 'Aviões', templateId: 'deck-1' })
+    )
+  })
 })

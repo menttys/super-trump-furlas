@@ -1,0 +1,297 @@
+import { useState } from 'react'
+import { Alert, FlatList, Modal, Pressable, Text, TextInput, View } from 'react-native'
+import { StyleSheet, useUnistyles } from 'react-native-unistyles'
+
+import { CardPhoto } from '@/components/CardPhoto'
+import type { SavedDeck } from '@/hooks/useWorker'
+import { DECK_SORTS, DeckSort, pickableDecks, statAbbreviations } from '@/utils/deckPicker'
+
+const NEW_DECK = 'new-deck'
+// Fills the last row so a lone deck keeps its column width
+const SPACER = 'spacer'
+const THUMBNAIL_TILES = 4
+
+type DeckPickerProps = {
+  visible: boolean
+  decks: SavedDeck[]
+  selectedId: string | null
+  // null picks "New deck": the player builds their own stats
+  onPick: (deck: SavedDeck | null) => void
+  onDelete: (deck: SavedDeck) => void
+  onClose: () => void
+}
+
+type Tile = SavedDeck | typeof NEW_DECK | typeof SPACER
+
+// Same deck, same colours every time it is shown
+function tintIndex(deckId: string, tile: number, tints: number) {
+  let hash = tile * 31
+  for (let i = 0; i < deckId.length; i++) hash = (hash * 33 + deckId.charCodeAt(i)) >>> 0
+  return hash % tints
+}
+
+export function DeckPicker({
+  visible,
+  decks,
+  selectedId,
+  onPick,
+  onDelete,
+  onClose
+}: DeckPickerProps) {
+  const { theme } = useUnistyles()
+  const [query, setQuery] = useState('')
+  const [sort, setSort] = useState(DeckSort.RECENT)
+
+  const matches = pickableDecks(decks, query, sort)
+  const tiles: Tile[] = [
+    NEW_DECK,
+    ...matches,
+    ...(matches.length % 2 === 0 ? ([SPACER] as const) : [])
+  ]
+
+  const confirmDelete = (deck: SavedDeck) =>
+    Alert.alert(`Delete “${deck.name}”?`, 'The saved deck and its card photos are removed.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => onDelete(deck) }
+    ])
+
+  const renderTile = ({ item }: { item: Tile }) => {
+    if (item === SPACER) return <View style={styles.spacer} />
+    if (item === NEW_DECK) {
+      return (
+        <Pressable
+          accessibilityRole='button'
+          onPress={() => onPick(null)}
+          style={styles.newTile(selectedId === null)}
+        >
+          <Text style={styles.newIcon}>⊕</Text>
+          <Text style={styles.newTitle}>New deck</Text>
+          <Text style={styles.tileSub}>Create your own stats</Text>
+        </Pressable>
+      )
+    }
+    const tints = theme.colors.deckTints
+    return (
+      <Pressable
+        accessibilityHint='Long press to delete'
+        accessibilityRole='button'
+        onLongPress={() => confirmDelete(item)}
+        onPress={() => onPick(item)}
+        style={styles.tile(item.id === selectedId)}
+      >
+        <View style={styles.thumbnail}>
+          {Array.from({ length: THUMBNAIL_TILES }, (_, tile) => (
+            <CardPhoto
+              icon={false}
+              key={tile}
+              style={[
+                styles.thumbnailTile,
+                { backgroundColor: tints[tintIndex(item.id, tile, tints.length)] }
+              ]}
+            />
+          ))}
+        </View>
+        <Text numberOfLines={1} style={styles.tileTitle}>
+          {item.name}
+        </Text>
+        <Text numberOfLines={1} style={styles.tileSub}>
+          {statAbbreviations(item.stats)}
+        </Text>
+      </Pressable>
+    )
+  }
+
+  return (
+    <Modal animationType='slide' onRequestClose={onClose} transparent visible={visible}>
+      <View style={styles.container}>
+        <Pressable accessibilityLabel='Close' onPress={onClose} style={styles.backdrop} />
+        <View style={styles.sheet}>
+          <View style={styles.handle} />
+          <View style={styles.header}>
+            <Text style={styles.title}>Choose a deck</Text>
+            <Pressable accessibilityLabel='Close' hitSlop={12} onPress={onClose}>
+              <Text style={styles.close}>✕</Text>
+            </Pressable>
+          </View>
+          <TextInput
+            autoCorrect={false}
+            clearButtonMode='while-editing'
+            onChangeText={setQuery}
+            placeholder={`Search ${decks.length} ${decks.length === 1 ? 'deck' : 'decks'}`}
+            placeholderTextColor={theme.colors.textMuted}
+            returnKeyType='search'
+            style={styles.search}
+            value={query}
+          />
+          <View style={styles.sorts}>
+            {DECK_SORTS.map((option) => (
+              <Pressable
+                accessibilityRole='button'
+                accessibilityState={{ selected: option === sort }}
+                key={option}
+                onPress={() => setSort(option)}
+                style={styles.sort(option === sort)}
+              >
+                <Text style={styles.sortText(option === sort)}>{option}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <FlatList
+            columnWrapperStyle={styles.row}
+            contentContainerStyle={styles.grid}
+            data={tiles}
+            keyboardShouldPersistTaps='handled'
+            keyExtractor={(item) => (typeof item === 'string' ? item : item.id)}
+            ListFooterComponent={
+              matches.length === 0 ? (
+                <Text style={styles.empty}>No saved deck matches “{query.trim()}”.</Text>
+              ) : null
+            }
+            numColumns={2}
+            renderItem={renderTile}
+          />
+        </View>
+      </View>
+    </Modal>
+  )
+}
+
+const styles = StyleSheet.create((theme, rt) => ({
+  container: {
+    flex: 1,
+    justifyContent: 'flex-end'
+  },
+  backdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: theme.colors.surfaceInset
+  },
+  sheet: {
+    maxHeight: '85%',
+    gap: theme.spacing.sm,
+    padding: theme.spacing.md,
+    paddingBottom: 0,
+    borderTopLeftRadius: theme.radii.sheet,
+    borderTopRightRadius: theme.radii.sheet,
+    backgroundColor: theme.colors.overlayStart
+  },
+  handle: {
+    alignSelf: 'center',
+    width: 40,
+    height: 4,
+    borderRadius: theme.radii.pill,
+    backgroundColor: theme.colors.borderStrong
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between'
+  },
+  title: {
+    color: theme.colors.text,
+    fontFamily: theme.fonts.display,
+    fontSize: theme.fontSizes.lg,
+    fontWeight: theme.fontWeights.bold
+  },
+  close: {
+    color: theme.colors.text,
+    fontSize: theme.fontSizes.lg
+  },
+  search: {
+    height: theme.sizes.touchTarget,
+    paddingHorizontal: theme.spacing.sm,
+    borderWidth: theme.borderWidths.sm,
+    borderColor: theme.colors.borderStrong,
+    borderRadius: theme.radii.lg,
+    backgroundColor: theme.colors.input,
+    color: theme.colors.text,
+    fontFamily: theme.fonts.body,
+    fontSize: theme.fontSizes.md
+  },
+  sorts: {
+    flexDirection: 'row',
+    gap: theme.spacing.xs
+  },
+  sort: (active: boolean) => ({
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: 6,
+    borderWidth: theme.borderWidths.sm,
+    borderColor: active ? theme.colors.points : theme.colors.borderStrong,
+    borderRadius: theme.radii.pill,
+    backgroundColor: active ? theme.colors.drawSoft : 'transparent'
+  }),
+  sortText: (active: boolean) => ({
+    color: active ? theme.colors.points : theme.colors.text,
+    fontSize: theme.fontSizes.sm,
+    fontWeight: theme.fontWeights.semibold
+  }),
+  grid: {
+    gap: theme.spacing.sm,
+    paddingBottom: rt.insets.bottom + theme.spacing.md
+  },
+  row: {
+    gap: theme.spacing.sm
+  },
+  tile: (selected: boolean) => ({
+    flex: 1,
+    gap: 4,
+    padding: theme.spacing.xs,
+    borderWidth: selected ? theme.borderWidths.md : theme.borderWidths.sm,
+    borderColor: selected ? theme.colors.primary : theme.colors.border,
+    borderRadius: theme.radii.xl,
+    backgroundColor: selected ? theme.colors.primarySoft : theme.colors.surface
+  }),
+  spacer: {
+    flex: 1
+  },
+  newTile: (selected: boolean) => ({
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    minHeight: 150,
+    padding: theme.spacing.xs,
+    borderWidth: theme.borderWidths.md,
+    borderStyle: 'dashed',
+    borderColor: theme.colors.primary,
+    borderRadius: theme.radii.xl,
+    backgroundColor: selected ? theme.colors.primarySoft : 'transparent'
+  }),
+  newIcon: {
+    color: theme.colors.primary,
+    fontSize: theme.fontSizes.lg
+  },
+  newTitle: {
+    color: theme.colors.primary,
+    fontSize: theme.fontSizes.md,
+    fontWeight: theme.fontWeights.bold
+  },
+  thumbnail: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 2,
+    marginBottom: 4,
+    overflow: 'hidden',
+    borderRadius: theme.radii.md
+  },
+  thumbnailTile: {
+    width: '49%',
+    aspectRatio: 1.6,
+    flexGrow: 1
+  },
+  tileTitle: {
+    color: theme.colors.text,
+    fontSize: theme.fontSizes.md,
+    fontWeight: theme.fontWeights.bold
+  },
+  tileSub: {
+    color: theme.colors.textMuted,
+    fontSize: theme.fontSizes.xs,
+    fontWeight: theme.fontWeights.semibold
+  },
+  empty: {
+    paddingVertical: theme.spacing.md,
+    color: theme.colors.textMuted,
+    fontSize: theme.fontSizes.sm,
+    textAlign: 'center'
+  }
+}))

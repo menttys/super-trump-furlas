@@ -274,11 +274,13 @@ function listTemplates() {
     .filter((file) => file.endsWith('.json'))
     .map((file) => readTemplate(file.slice(0, -5)))
     .filter(Boolean)
-    .map(({ id, name, stats, cards, savedAt }) => ({
+    .map(({ id, name, stats, cards, savedAt, plays, playedAt }) => ({
       id,
       name,
       stats,
       savedAt,
+      plays: plays ?? 0,
+      playedAt: playedAt ?? savedAt,
       count: cards.length,
       cards: cards.map(({ id: cardId, name: cardName }) => ({ id: cardId, name: cardName }))
     }))
@@ -315,6 +317,19 @@ async function saveTemplate(gameId) {
     })
   )
   pushTemplates()
+}
+
+// The deck picker sorts by these, so starting a game from a deck bumps them
+function recordPlay(template) {
+  try {
+    fs.writeFileSync(
+      templateFile(template.id),
+      JSON.stringify({ ...template, plays: (template.plays ?? 0) + 1, playedAt: Date.now() })
+    )
+    pushTemplates()
+  } catch {
+    // The game already started; a missed count only changes the sort order
+  }
 }
 
 function deleteTemplate(id) {
@@ -372,6 +387,7 @@ async function createGame({ ref, name, playerName, cards, deck, stats, role, tem
     }
     await vaultDirs.append(b4a.from(dirname))
     send({ type: 'gameCreated', ref, id, invite: await createInvite(pass, role) })
+    if (template) recordPlay(template)
   } catch (err) {
     removeGame(id)
     await closeVault(pass, passStore)

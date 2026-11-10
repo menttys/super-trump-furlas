@@ -61,6 +61,9 @@ export type SavedDeck = {
   name: string
   stats?: StatDef[]
   savedAt: number
+  // Games started from this deck, and when the last one started (savedAt until then)
+  plays: number
+  playedAt: number
   count: number
   cards: { id: string; name: string }[]
 }

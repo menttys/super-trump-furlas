@@ -6,10 +6,13 @@ import { useState } from 'react'
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
+import { CardPhoto } from '@/components/CardPhoto'
+import { DeckPicker } from '@/components/DeckPicker'
 import { useWorker } from '@/hooks/useWorker'
 import type { SavedDeck } from '@/hooks/useWorker'
 import { NewGameRoutes } from '@/navigation/routes'
 import { NewGameStackParamList } from '@/navigation/types/navigation'
+import { statAbbreviations } from '@/utils/deckPicker'
 import { createRef } from '@/utils/ref'
 import { MAX_STATS, MAX_STAT_NAME, statId, validateStatName } from '@/utils/stats'
 import type { StatDef } from '@/utils/stats'
@@ -24,6 +27,7 @@ export function NewGame() {
     useNavigation<StackNavigationProp<NewGameStackParamList, NewGameRoutes.NEW_GAME_FORM>>()
   const { send, templates } = useWorker()
   const [deckId, setDeckId] = useState<string | null>(null)
+  const [pickerOpen, setPickerOpen] = useState(false)
   const [gameName, setGameName] = useState('')
   const [playerName, setPlayerName] = useState('')
   const [stats, setStats] = useState<StatDef[]>([])
@@ -34,9 +38,14 @@ export function NewGame() {
   const canCreate =
     gameName.trim().length > 0 && playerName.trim().length > 0 && (!!deck || stats.length > 0)
 
-  // A saved deck brings its name and stats along; picking it again goes back to a blank game
-  const pickDeck = (picked: SavedDeck) => {
-    if (picked.id === deckId) {
+  // A saved deck brings its name and stats along; "New deck" (null) goes back to a blank game
+  const pickDeck = (picked: SavedDeck | null) => {
+    setPickerOpen(false)
+    if (!picked) {
+      if (deck) {
+        setGameName('')
+        setStats([])
+      }
       setDeckId(null)
       return
     }
@@ -45,7 +54,7 @@ export function NewGame() {
     setStats(picked.stats ?? [])
   }
 
-  const deleteDeck = (id: string) => {
+  const deleteDeck = ({ id }: SavedDeck) => {
     if (id === deckId) setDeckId(null)
     send({ type: 'deleteTemplate', templateId: id, ref: createRef() })
   }
@@ -108,29 +117,32 @@ export function NewGame() {
 
         {templates.length > 0 && (
           <>
-            <Text style={styles.label}>Start from a saved deck</Text>
-            <Text style={styles.helper}>
-              Your opponent joins with the cards already in the deck and doesn't add any.
-            </Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              <View style={styles.decks}>
-                {templates.map((saved) => (
-                  <View key={saved.id} style={styles.deck(saved.id === deckId)}>
-                    <Pressable onPress={() => pickDeck(saved)}>
-                      <Text style={styles.deckName}>{saved.name}</Text>
-                      <Text style={styles.helper}>{saved.count} cards</Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityLabel={`Delete ${saved.name}`}
-                      hitSlop={8}
-                      onPress={() => deleteDeck(saved.id)}
-                    >
-                      <Text style={styles.removeText}>✕</Text>
-                    </Pressable>
-                  </View>
-                ))}
+            <Text style={styles.label}>Deck</Text>
+            <Pressable
+              accessibilityHint='Opens the deck picker'
+              accessibilityRole='button'
+              onPress={() => setPickerOpen(true)}
+              style={styles.deckField}
+            >
+              <View style={styles.deckThumb}>
+                {deck ? (
+                  <CardPhoto icon={false} style={styles.deckThumbPhoto} />
+                ) : (
+                  <Text style={styles.deckThumbIcon}>⊕</Text>
+                )}
               </View>
-            </ScrollView>
+              <View style={styles.deckText}>
+                <Text numberOfLines={1} style={styles.deckName}>
+                  {deck ? deck.name : 'New deck'}
+                </Text>
+                <Text numberOfLines={1} style={styles.helper}>
+                  {deck
+                    ? `${deck.count} cards · ${statAbbreviations(deck.stats)}`
+                    : 'Create your own stats'}
+                </Text>
+              </View>
+              <Text style={styles.deckChange}>Change</Text>
+            </Pressable>
           </>
         )}
 
@@ -145,7 +157,8 @@ export function NewGame() {
 
         {deck ? (
           <Text style={styles.helper}>
-            Stats and {deck.count} cards come from “{deck.name}”.
+            Stats and {deck.count} cards come from “{deck.name}”. Your opponent joins with these
+            cards and doesn't add any.
           </Text>
         ) : null}
         {!deck && (
@@ -240,6 +253,14 @@ export function NewGame() {
           <Text style={styles.buttonText}>Create game & invite</Text>
         </Pressable>
       </ScrollView>
+      <DeckPicker
+        decks={templates}
+        onClose={() => setPickerOpen(false)}
+        onDelete={deleteDeck}
+        onPick={pickDeck}
+        selectedId={deckId}
+        visible={pickerOpen}
+      />
     </LinearGradient>
   )
 }
@@ -261,22 +282,46 @@ const styles = StyleSheet.create((theme, rt) => ({
     fontSize: theme.fontSizes.xl,
     fontWeight: theme.fontWeights.bold
   },
-  decks: {
-    flexDirection: 'row',
-    gap: theme.spacing.xs
-  },
-  deck: (selected: boolean) => ({
+  deckField: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: theme.spacing.sm,
-    padding: theme.spacing.sm,
+    padding: theme.spacing.xs,
     borderWidth: theme.borderWidths.sm,
-    borderColor: selected ? theme.colors.primary : theme.colors.borderStrong,
-    borderRadius: theme.radii.lg
-  }),
+    borderColor: theme.colors.border,
+    borderRadius: theme.radii.lg,
+    backgroundColor: theme.colors.surface
+  },
+  deckThumb: {
+    width: theme.sizes.touchTarget,
+    height: theme.sizes.touchTarget,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    borderRadius: theme.radii.sm,
+    backgroundColor: theme.colors.placeholder
+  },
+  deckThumbPhoto: {
+    width: '100%',
+    height: '100%',
+    backgroundColor: theme.colors.deckTints[0]
+  },
+  deckThumbIcon: {
+    color: theme.colors.primary,
+    fontSize: theme.fontSizes.lg
+  },
+  deckText: {
+    flex: 1
+  },
   deckName: {
     color: theme.colors.text,
-    fontWeight: theme.fontWeights.semibold
+    fontSize: theme.fontSizes.md,
+    fontWeight: theme.fontWeights.bold
+  },
+  deckChange: {
+    color: theme.colors.primary,
+    fontSize: theme.fontSizes.sm,
+    fontWeight: theme.fontWeights.bold
   },
   statsHeader: {
     flexDirection: 'row',
