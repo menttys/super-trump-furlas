@@ -20,12 +20,15 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 import { CardPhoto } from '@/components/CardPhoto'
 import { GamePhoto } from '@/components/GamePhoto'
 import type { HandCard } from '@/hooks/useWorker'
+import { SkeletonGroup } from '@/components/Skeleton'
 import { useWorker } from '@/hooks/useWorker'
 import { GamesRoutes } from '@/navigation/routes'
 import { GamesStackParamList } from '@/navigation/types/navigation'
 import { toPlayState, valueOf } from '@/utils/play'
 import type { RoundResult } from '@/utils/play'
 import { leaderFor, playableStats } from '@/utils/stats'
+
+import { RevealSkeleton } from './RevealSkeleton'
 
 const FLIP_MS = 700
 const AUTO_STATS_SECONDS = 20
@@ -49,7 +52,7 @@ export function Reveal() {
   const { theme } = useUnistyles()
   const navigation = useNavigation<StackNavigationProp<GamesStackParamList>>()
   const { params } = useRoute<RouteProp<GamesStackParamList, GamesRoutes.REVEAL>>()
-  const { games } = useWorker()
+  const { games, ready } = useWorker()
 
   const game = games.find(({ id }) => id === params.gameId)
   const play = useMemo(() => (game ? toPlayState(game) : null), [game])
@@ -99,7 +102,14 @@ export function Reveal() {
         colors={[theme.colors.gradientStart, theme.colors.gradientEnd]}
         style={styles.container}
       >
-        <Text style={styles.muted}>Round not found</Text>
+        {/* The round can't be told missing until every vault has opened */}
+        {ready ? (
+          <Text style={styles.muted}>Round not found</Text>
+        ) : (
+          <SkeletonGroup>
+            <RevealSkeleton />
+          </SkeletonGroup>
+        )}
       </LinearGradient>
     )
   }

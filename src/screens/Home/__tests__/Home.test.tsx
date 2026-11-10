@@ -63,6 +63,33 @@ describe('Home', () => {
     )
   })
 
+  it('shows the skeleton, not the games, until every game has loaded', async () => {
+    mockWorker({ games: [gameWith()], ready: false })
+    const screen = await render(<Home />)
+
+    expect(screen.getByText('Opening your games on this phone…')).toBeTruthy()
+    expect(screen.queryByText('Derby')).toBeNull()
+    expect(screen.queryByText('No games yet. Start one from New game.')).toBeNull()
+  })
+
+  it('shows every game at once when loading ends', async () => {
+    mockWorker({ games: [gameWith()], ready: false })
+    const screen = await render(<Home />)
+
+    mockWorker({ games: [gameWith()], ready: true })
+    await screen.rerender(<Home />)
+
+    expect(screen.getByText('Derby')).toBeTruthy()
+    expect(screen.queryByText('Opening your games on this phone…')).toBeNull()
+  })
+
+  it('says there are no games only once loading ends', async () => {
+    mockWorker()
+    const screen = await render(<Home />)
+
+    expect(screen.getByText('No games yet. Start one from New game.')).toBeTruthy()
+  })
+
   it('opens the join screen', async () => {
     mockWorker()
     const screen = await render(<Home />)

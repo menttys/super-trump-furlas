@@ -18,6 +18,7 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 import { CardPhoto } from '@/components/CardPhoto'
 import { GamePhoto } from '@/components/GamePhoto'
 import { CompromisedCard } from '@/components/CompromisedCard'
+import { SkeletonGroup } from '@/components/Skeleton'
 import { ConfirmCodeCard } from '@/components/ConfirmCodeCard'
 import { useLeaveGame } from '@/hooks/useLeaveGame'
 import { useSeals } from '@/hooks/useSeals'
@@ -30,6 +31,8 @@ import { getActiveStat, getPlayStatus, getReadyLabel } from '@/utils/playStatus'
 import { createSalt, sealOf } from '@/utils/seal'
 import { playableStats } from '@/utils/stats'
 
+import { PlaySkeleton } from './PlaySkeleton'
+
 // The picked card is a share of the screen height; shorter screens scroll
 const CARD_HEIGHT_RATIO = 0.3
 
@@ -38,7 +41,7 @@ export function Play() {
   const { height: windowHeight } = useWindowDimensions()
   const navigation = useNavigation<NavigationProp<GamesStackParamList>>()
   const { params } = useRoute<RouteProp<GamesStackParamList, GamesRoutes.PLAY>>()
-  const { games, send, error } = useWorker()
+  const { games, send, error, ready: loaded } = useWorker()
   const { leave, leaving, leaveError } = useLeaveGame(() => navigation.goBack())
 
   const game = games.find(({ id }) => id === params.gameId)
@@ -176,6 +179,22 @@ export function Play() {
         colors={[theme.colors.gradientStart, theme.colors.gradientEnd]}
         style={styles.container}
       />
+    )
+  }
+
+  // The game can't be told missing until every vault has opened
+  if (!loaded && (!game || !play)) {
+    return (
+      <LinearGradient
+        colors={[theme.colors.gradientStart, theme.colors.gradientEnd]}
+        style={styles.container}
+      >
+        <View style={styles.content}>
+          <SkeletonGroup>
+            <PlaySkeleton />
+          </SkeletonGroup>
+        </View>
+      </LinearGradient>
     )
   }
 

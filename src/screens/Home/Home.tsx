@@ -7,11 +7,12 @@ import { useEffect, useMemo, useRef } from 'react'
 import { Alert, Image, Platform, Pressable, SectionList, Text, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable'
-import Animated, { useAnimatedStyle } from 'react-native-reanimated'
+import Animated, { FadeIn, useAnimatedStyle } from 'react-native-reanimated'
 import type { SharedValue } from 'react-native-reanimated'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { GameCard } from '@/components/GameCard'
+import { LoadingBoundary, LoadingMessage, SkeletonGroup } from '@/components/Skeleton'
 import { useWorker } from '@/hooks/useWorker'
 import type { UpdateStatus } from '@/hooks/useWorker'
 import { GamesRoutes, RootRoutes } from '@/navigation/routes'
@@ -21,6 +22,7 @@ import { toPlayState } from '@/utils/play'
 import { createRef } from '@/utils/ref'
 
 import { version } from '../../../package.json'
+import { SectionsSkeleton, StatsSkeleton } from './HomeSkeleton'
 
 const DELETE_SLOT = 64
 
@@ -36,7 +38,7 @@ function getUpdateMessage(status: UpdateStatus, applying: boolean, message?: str
 
 export function Home() {
   const { theme } = useUnistyles()
-  const { update, send, games, gamesLoaded } = useWorker()
+  const { update, send, games, ready } = useWorker()
   const { status } = update
   const applying = status === 'applying' || status === 'applied'
   const navigation = useNavigation<StackNavigationProp<GamesStackParamList, GamesRoutes.HOME>>()
@@ -70,7 +72,7 @@ export function Home() {
   const focused = useIsFocused()
   const inProgressIds = useRef<Set<string>>(new Set())
   useEffect(() => {
-    if (!gamesLoaded) return
+    if (!ready) return
     const inProgress = new Set<string>()
     const finished = new Set<string>()
     for (const game of games) {
@@ -85,7 +87,7 @@ export function Home() {
     if (!focused) return
     const gameId = [...finished].find((id) => previous.has(id))
     if (gameId) navigation.navigate(GamesRoutes.GAME_OVER, { gameId })
-  }, [games, gamesLoaded, focused, navigation])
+  }, [games, ready, focused, navigation])
 
   // Games still being played come first, finished ones after
   const sections = useMemo(() => {
@@ -151,28 +153,42 @@ export function Home() {
                 </View>
               )}
 
-              <View style={styles.stats}>
-                <View style={styles.stat(theme.colors.winSoft, theme.colors.winBorder)}>
-                  <Text style={styles.statValue(theme.colors.win)}>{stats.won}</Text>
-                  <Text style={styles.statLabel}>Won</Text>
+              <LoadingBoundary loading={!ready} skeleton={<StatsSkeleton />}>
+                <View style={styles.stats}>
+                  <View style={styles.stat(theme.colors.winSoft, theme.colors.winBorder)}>
+                    <Text style={styles.statValue(theme.colors.win)}>{stats.won}</Text>
+                    <Text style={styles.statLabel}>Won</Text>
+                  </View>
+                  <View style={styles.stat(theme.colors.lossSoft, theme.colors.lossBorder)}>
+                    <Text style={styles.statValue(theme.colors.loss)}>{stats.lost}</Text>
+                    <Text style={styles.statLabel}>Lost</Text>
+                  </View>
+                  <View style={styles.stat(theme.colors.surface, theme.colors.border)}>
+                    <Text style={styles.statValue(theme.colors.points)}>{stats.streak}</Text>
+                    <Text style={styles.statLabel}>Win streak</Text>
+                  </View>
                 </View>
-                <View style={styles.stat(theme.colors.lossSoft, theme.colors.lossBorder)}>
-                  <Text style={styles.statValue(theme.colors.loss)}>{stats.lost}</Text>
-                  <Text style={styles.statLabel}>Lost</Text>
-                </View>
-                <View style={styles.stat(theme.colors.surface, theme.colors.border)}>
-                  <Text style={styles.statValue(theme.colors.points)}>{stats.streak}</Text>
-                  <Text style={styles.statLabel}>Win streak</Text>
-                </View>
-              </View>
+              </LoadingBoundary>
             </View>
           }
           ListEmptyComponent={
-            gamesLoaded ? (
+            ready ? (
               <Text style={styles.empty}>No games yet. Start one from New game.</Text>
-            ) : null
+            ) : (
+              <SkeletonGroup>
+                <SectionsSkeleton />
+              </SkeletonGroup>
+            )
           }
-          ListFooterComponent={<Text style={styles.version}>v{version}</Text>}
+          ListFooterComponent={
+            ready ? (
+              <Text style={styles.version}>v{version}</Text>
+            ) : (
+              <LoadingMessage message='Opening your games on this phone…' />
+            )
+          }
+          // While loading the message sits at the bottom of the screen, under the skeleton
+          ListFooterComponentStyle={!ready && styles.loadingFooter}
           renderItem={({ item: { game, card } }) => (
             <Swipeable
               overshootRight={false}
@@ -193,7 +209,7 @@ export function Home() {
               )}
             >
               {/* The row spans the full width so the delete slot opens at the screen edge; the card keeps its gutter */}
-              <View style={styles.row}>
+              <Animated.View entering={FadeIn.duration(200)} style={styles.row}>
                 <GameCard
                   game={card}
                   onPress={() =>
@@ -202,13 +218,14 @@ export function Home() {
                       : navigation.navigate(GamesRoutes.GAME_OVER, { gameId: game.id })
                   }
                 />
-              </View>
+              </Animated.View>
             </Swipeable>
           )}
           renderSectionHeader={({ section }) => (
             <Text style={styles.sectionTitle}>{section.title}</Text>
           )}
-          sections={sections}
+          // Every game lands at once when the worker is ready, rather than one row per vault opened
+          sections={ready ? sections : []}
           stickySectionHeadersEnabled={false}
         />
       </GestureHandlerRootView>
@@ -349,6 +366,7 @@ const styles = StyleSheet.create((theme, rt) => ({
     height: 24
   },
   list: {
+    flexGrow: 1,
     gap: theme.spacing.xs,
     paddingBottom: theme.spacing.md
   },
@@ -357,6 +375,9 @@ const styles = StyleSheet.create((theme, rt) => ({
     color: theme.colors.textMuted,
     fontSize: theme.fontSizes.sm,
     textAlign: 'center'
+  },
+  loadingFooter: {
+    marginTop: 'auto'
   },
   version: {
     color: theme.colors.textMuted,

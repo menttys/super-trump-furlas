@@ -8,6 +8,7 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { CardPhoto } from '@/components/CardPhoto'
 import { DeckPicker } from '@/components/DeckPicker'
+import { Skeleton, SkeletonGroup } from '@/components/Skeleton'
 import { useWorker } from '@/hooks/useWorker'
 import type { SavedDeck } from '@/hooks/useWorker'
 import { NewGameRoutes } from '@/navigation/routes'
@@ -25,7 +26,7 @@ export function NewGame() {
   const { theme } = useUnistyles()
   const navigation =
     useNavigation<StackNavigationProp<NewGameStackParamList, NewGameRoutes.NEW_GAME_FORM>>()
-  const { send, templates } = useWorker()
+  const { send, templates, ready } = useWorker()
   const [deckId, setDeckId] = useState<string | null>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [gameName, setGameName] = useState('')
@@ -115,7 +116,26 @@ export function NewGame() {
       >
         <Text style={styles.title}>What are you playing with?</Text>
 
-        {templates.length > 0 && (
+        {/* Saved decks only arrive once every game has opened, so hold the Deck field's place until then */}
+        {!ready && (
+          <SkeletonGroup>
+            <Text style={styles.label}>Deck</Text>
+            <View accessibilityLabel='Loading saved decks' style={styles.deckField}>
+              <Skeleton
+                height={theme.sizes.touchTarget}
+                radius={theme.radii.sm}
+                width={theme.sizes.touchTarget}
+              />
+              <View style={styles.deckSkeletonText}>
+                <Skeleton height={14} width='50%' />
+                <Skeleton height={10} width='70%' />
+              </View>
+              <Skeleton height={14} width={52} />
+            </View>
+          </SkeletonGroup>
+        )}
+
+        {ready && templates.length > 0 && (
           <>
             <Text style={styles.label}>Deck</Text>
             <Pressable
@@ -312,6 +332,10 @@ const styles = StyleSheet.create((theme, rt) => ({
   },
   deckText: {
     flex: 1
+  },
+  deckSkeletonText: {
+    flex: 1,
+    gap: theme.spacing.xs
   },
   deckName: {
     color: theme.colors.text,

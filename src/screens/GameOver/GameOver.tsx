@@ -8,12 +8,15 @@ import { Image, Pressable, ScrollView, Text, View } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { useSaveTemplate } from '@/hooks/useSaveTemplate'
+import { SkeletonGroup } from '@/components/Skeleton'
 import { useWorker } from '@/hooks/useWorker'
 import { GamesRoutes, NewGameRoutes, RootRoutes, TabRoutes } from '@/navigation/routes'
 import { GamesStackParamList, RootStackParamList } from '@/navigation/types/navigation'
 import { isDeckLocked, toDeck } from '@/utils/deck'
 import { createRef } from '@/utils/ref'
 import { toPlayState } from '@/utils/play'
+
+import { GameOverSkeleton } from './GameOverSkeleton'
 
 type Outcome = 'win' | 'loss' | 'draw'
 
@@ -47,7 +50,7 @@ export function GameOver() {
   const navigation = useNavigation<StackNavigationProp<GamesStackParamList>>()
   const { params } = useRoute<RouteProp<GamesStackParamList, GamesRoutes.GAME_OVER>>()
   const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
-  const { games, send } = useWorker()
+  const { games, send, ready } = useWorker()
   const { save, saving, saved } = useSaveTemplate()
 
   const game = games.find(({ id }) => id === params.gameId)
@@ -61,7 +64,14 @@ export function GameOver() {
         colors={[theme.colors.gradientStart, theme.colors.gradientEnd]}
         style={styles.container}
       >
-        <Text style={styles.muted}>Game not found</Text>
+        {/* The game can't be told missing until every vault has opened */}
+        {ready ? (
+          <Text style={styles.muted}>Game not found</Text>
+        ) : (
+          <SkeletonGroup>
+            <GameOverSkeleton />
+          </SkeletonGroup>
+        )}
       </LinearGradient>
     )
   }

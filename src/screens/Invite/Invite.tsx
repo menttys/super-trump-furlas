@@ -11,6 +11,7 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 import { CompromisedCard } from '@/components/CompromisedCard'
 import { ConfirmCodeCard } from '@/components/ConfirmCodeCard'
 import { RolePicker } from '@/components/RolePicker'
+import { Skeleton } from '@/components/Skeleton'
 import { useLeaveGame } from '@/hooks/useLeaveGame'
 import { useWorker } from '@/hooks/useWorker'
 import type { InviteRole } from '@/hooks/useWorker'
@@ -112,9 +113,15 @@ export function Invite() {
 
         <View style={styles.card}>
           <Text style={styles.cardLabel}>Invite link</Text>
-          <Text selectable style={styles.link}>
-            {link ? shorten(link) : error ? 'Could not create invite' : 'Creating invite…'}
-          </Text>
+          {link || error ? (
+            <Text selectable style={styles.link}>
+              {link ? shorten(link) : 'Could not create invite'}
+            </Text>
+          ) : (
+            <View accessibilityLabel='Creating invite…' style={styles.linkLoading}>
+              <Skeleton height={20} width='70%' />
+            </View>
+          )}
           {error && <Text style={styles.error}>{error.message}</Text>}
           <View style={styles.row}>
             <Pressable
@@ -242,6 +249,11 @@ const styles = StyleSheet.create((theme, rt) => ({
     color: theme.colors.textMuted,
     fontFamily: theme.fonts.body,
     fontSize: theme.fontSizes.sm
+  },
+  // Holds the link's line height so the card doesn't grow when the link arrives
+  linkLoading: {
+    height: 24,
+    justifyContent: 'center'
   },
   link: {
     color: theme.colors.text,

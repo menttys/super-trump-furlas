@@ -96,8 +96,8 @@ describe('WorkerProvider', () => {
     const { unmount } = await mount()
     const pipe = getPipe()
     await unmount()
-    // Asking for the saved decks on start is the only write before the unmount
-    expect(pipe.write).toHaveBeenCalledWith(JSON.stringify({ type: 'listTemplates' }))
+    // Asking for the full lists on start is the only write before the unmount
+    expect(pipe.write).toHaveBeenCalledWith(JSON.stringify({ type: 'sync' }))
     jest.mocked(pipe.write).mockClear()
     expect(pipe.listenerCount('data')).toBe(0)
     expect(pipe.listenerCount('error')).toBe(0)
@@ -116,6 +116,13 @@ describe('incoming messages', () => {
     const games = [{ id: 'g1', writerKey: 'w', writable: true, entries: [] }]
     await emit({ type: 'games', games })
     expect(useWorker.getState().games).toEqual(games)
+  })
+
+  it('is ready only once the worker says every game has loaded', async () => {
+    await emit({ type: 'games', games: [] })
+    expect(useWorker.getState().ready).toBe(false)
+    await emit({ type: 'ready' })
+    expect(useWorker.getState().ready).toBe(true)
   })
 
   it('tracks joining', async () => {

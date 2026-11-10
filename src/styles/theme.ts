@@ -49,6 +49,8 @@ export const theme = {
 
     // Photo placeholder while a card's image is loading
     placeholder: '#2A2650',
+    // Skeleton blocks drawn while data is still loading
+    skeleton: 'rgba(255, 255, 255, 0.08)',
     // Thumbnail tiles of a saved deck, picked per card so each deck looks different
     deckTints: ['#4A3F8C', '#2E5C86', '#7A3E68', '#2E6E57', '#8A5B2A'],
 

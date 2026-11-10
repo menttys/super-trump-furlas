@@ -43,7 +43,7 @@ export function mockWorker(state: Record<string, unknown> = {}) {
   ;(useWorker as unknown as jest.Mock).mockReturnValue({
     games: [],
     templates: [],
-    gamesLoaded: true,
+    ready: true,
     joining: false,
     invites: {},
     gameIds: {},

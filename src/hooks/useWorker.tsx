@@ -85,6 +85,7 @@ export type WorkerRequest =
       templateId?: string
     }
   | { type: 'listTemplates' }
+  | { type: 'sync' }
   | { type: 'saveTemplate'; gameId: string; ref?: string }
   | { type: 'deleteTemplate'; templateId: string; ref?: string }
   | { type: 'createInvite'; ref: string; gameId: string; role: InviteRole }
@@ -148,7 +149,8 @@ function getPipe() {
 type WorkerState = {
   games: WorkerGame[]
   templates: SavedDeck[]
-  gamesLoaded: boolean
+  // Every vault has opened and the first full games and templates lists have arrived
+  ready: boolean
   joining: boolean
   files: Record<string, string | null>
   invites: Record<string, string>
@@ -193,7 +195,7 @@ function settle(ref: string, status: 'done' | 'error', message?: string) {
 export const useWorker = create<WorkerState>((set) => ({
   games: [],
   templates: [],
-  gamesLoaded: false,
+  ready: false,
   joining: false,
   files: {},
   invites: {},
@@ -229,8 +231,9 @@ function startWorker() {
   activePipe = pipe
   const { setState } = useWorker
 
-  // Saved decks live in the worker, so ask for them as soon as the pipe is up
-  pipe.write(JSON.stringify({ type: 'listTemplates' }))
+  // Ask for the full games and saved decks lists; the worker answers once every vault has opened
+  // and ends with `ready`, so screens show their skeletons until then instead of filling in piecemeal
+  pipe.write(JSON.stringify({ type: 'sync' }))
 
   const onData = (data: Uint8Array) => {
     let message
@@ -243,10 +246,13 @@ function startWorker() {
 
     switch (message.type) {
       case 'games':
-        setState({ games: message.games, gamesLoaded: true })
+        setState({ games: message.games })
         break
       case 'templates':
         setState({ templates: message.templates })
+        break
+      case 'ready':
+        setState({ ready: true })
         break
       case 'joining':
         setState({ joining: message.active })
@@ -289,7 +295,8 @@ function startWorker() {
   }
   // No answer can arrive over a broken pipe, so nothing should keep waiting for one
   const onError = (err: Error) => {
-    setState({ error: { action: 'pipe', message: err.message } })
+    // ready too, so screens leave their skeletons for their empty and error states
+    setState({ error: { action: 'pipe', message: err.message }, ready: true })
     for (const ref of Object.keys(useWorker.getState().results)) settle(ref, 'error', err.message)
   }
 

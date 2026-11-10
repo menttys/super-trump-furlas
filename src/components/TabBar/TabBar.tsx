@@ -19,8 +19,9 @@ const LABELS: Record<string, string> = {
 export function TabBar({ state, navigation }: BottomTabBarProps) {
   const { theme } = useUnistyles()
   const games = useWorker((worker) => worker.games)
-  // A game is waiting on you; shown on Games while you are somewhere else
-  const waiting = games.some((game) => toGameCard(game).badge === 'yourTurn')
+  const ready = useWorker((worker) => worker.ready)
+  // A game is waiting on you; shown on Games while you are somewhere else, once every game has loaded
+  const waiting = ready && games.some((game) => toGameCard(game).badge === 'yourTurn')
 
   return (
     <View style={styles.bar}>

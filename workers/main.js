@@ -514,6 +514,14 @@ async function handle(message) {
     case 'listTemplates':
       pushTemplates()
       break
+    // The app connected (or reconnected after Fast Refresh): every vault has opened by now, since
+    // requests wait for boot, so send the full lists and then say the data is complete
+    case 'sync':
+      pushGames()
+      await pushChain
+      pushTemplates()
+      send({ type: 'ready' })
+      break
     case 'saveTemplate':
       await saveTemplate(message.gameId)
       sendDone(message)

@@ -30,7 +30,7 @@ describe('Invite', () => {
     mockWorker()
     const screen = await render(<Invite />)
 
-    expect(screen.getByText('Creating invite…')).toBeTruthy()
+    expect(screen.getByLabelText('Creating invite…')).toBeTruthy()
   })
 
   it('shows the error when the invite fails', async () => {

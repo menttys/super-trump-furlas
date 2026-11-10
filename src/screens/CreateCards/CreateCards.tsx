@@ -11,6 +11,7 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 import { GamePhoto } from '@/components/GamePhoto'
 import { CompromisedCard } from '@/components/CompromisedCard'
 import { LandingCard } from '@/components/LandingCard'
+import { SkeletonGroup } from '@/components/Skeleton'
 import { DECK_SIZE } from '@/hooks/useGames'
 import { useLeaveGame } from '@/hooks/useLeaveGame'
 import { useWorker } from '@/hooks/useWorker'
@@ -21,6 +22,8 @@ import { cardKey, HALF_DECK, toDeck } from '@/utils/deck'
 import { toPlayState } from '@/utils/play'
 import { createRef } from '@/utils/ref'
 import { playableStats } from '@/utils/stats'
+
+import { CreateCardsSkeleton } from './CreateCardsSkeleton'
 
 function getStartLabel(complete: boolean, mineDone: boolean, remaining: number) {
   if (complete) return 'Start game'
@@ -38,7 +41,7 @@ export function CreateCards() {
       >
     >()
   const { params } = useRoute<RouteProp<NewGameStackParamList, NewGameRoutes.CREATE_CARDS>>()
-  const { games, results, send } = useWorker()
+  const { games, results, send, ready } = useWorker()
   const [removals, setRemovals] = useState<Record<string, string>>({})
 
   const game = games.find(({ id }) => id === params.gameId)
@@ -116,89 +119,98 @@ export function CreateCards() {
       <Pressable onPress={() => navigation.goBack()} style={styles.back}>
         <Text style={styles.backText}>‹ Back</Text>
       </Pressable>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.title}>{gameName}</Text>
-        {game?.compromised ? (
-          <CompromisedCard
-            error={leaveError}
-            leaving={leaving}
-            onLeave={() => game && leave(game.id)}
-          />
-        ) : null}
-        <Text style={styles.count}>
-          <Text style={styles.countStrong}>{count}</Text> of {HALF_DECK} cards
-        </Text>
-        {stats.length > 0 && (
-          <Text style={styles.abbrs}>
-            {playableStats(stats)
-              .map(({ abbr }) => abbr)
-              .join(' · ')}
+      {/* Until every vault has opened the game may simply not be here yet */}
+      {!ready && !game ? (
+        <View style={styles.content}>
+          <SkeletonGroup>
+            <CreateCardsSkeleton />
+          </SkeletonGroup>
+        </View>
+      ) : (
+        <ScrollView contentContainerStyle={styles.content}>
+          <Text style={styles.title}>{gameName}</Text>
+          {game?.compromised ? (
+            <CompromisedCard
+              error={leaveError}
+              leaving={leaving}
+              onLeave={() => game && leave(game.id)}
+            />
+          ) : null}
+          <Text style={styles.count}>
+            <Text style={styles.countStrong}>{count}</Text> of {HALF_DECK} cards
           </Text>
-        )}
-        <View style={styles.progress}>
-          {Array.from({ length: DECK_SIZE }, (_, i) => (
-            <View key={i} style={styles.segment(i < deck.length)} />
-          ))}
-        </View>
-
-        <View style={styles.grid}>
-          {deck.map((card) => (
-            <LandingCard
-              animate={!!seenCards.current && !seenCards.current.has(card.id)}
-              key={card.id}
-              style={styles.card}
-            >
-              <Pressable
-                disabled={isRemoving(card.id)}
-                onLongPress={() => removeCard(card.id, card.author)}
-                style={styles.cardBody(isRemoving(card.id))}
-              >
-                <GamePhoto
-                  cardId={card.id}
-                  gameId={params.gameId}
-                  hasPhoto={card.hasPhoto}
-                  style={styles.photo}
-                >
-                  <View style={styles.points}>
-                    <Text style={styles.pointsText}>{card.points}</Text>
-                  </View>
-                </GamePhoto>
-                <Text numberOfLines={1} style={styles.cardName}>
-                  {isRemoving(card.id) ? 'Removing…' : card.name}
-                </Text>
-                {stats.length > 0 && (
-                  <View style={styles.miniStats}>
-                    {stats.map(({ id, name }) => (
-                      <View key={id} style={styles.miniStat}>
-                        <Text style={styles.miniLabel}>{name.slice(0, 3).toUpperCase()}</Text>
-                        <Text style={styles.miniValue}>{card.values?.[id] ?? '–'}</Text>
-                      </View>
-                    ))}
-                  </View>
-                )}
-              </Pressable>
-            </LandingCard>
-          ))}
-          {canAdd && (
-            <Pressable
-              onPress={() => navigation.navigate(RootRoutes.CARD_FORM, { gameId: params.gameId })}
-              style={[styles.card, styles.add]}
-            >
-              <Text style={styles.addPlus}>+</Text>
-              <Text style={styles.addText}>Add card</Text>
-            </Pressable>
-          )}
-        </View>
-        {deck.map(({ id, name }) => {
-          const removal = removalOf(id)
-          return removal?.status === 'error' ? (
-            <Text key={id} style={styles.error}>
-              Could not remove {name}: {removal.message}
+          {stats.length > 0 && (
+            <Text style={styles.abbrs}>
+              {playableStats(stats)
+                .map(({ abbr }) => abbr)
+                .join(' · ')}
             </Text>
-          ) : null
-        })}
-        {count > 0 && <Text style={styles.hint}>Long-press one of your cards to remove it</Text>}
-      </ScrollView>
+          )}
+          <View style={styles.progress}>
+            {Array.from({ length: DECK_SIZE }, (_, i) => (
+              <View key={i} style={styles.segment(i < deck.length)} />
+            ))}
+          </View>
+
+          <View style={styles.grid}>
+            {deck.map((card) => (
+              <LandingCard
+                animate={!!seenCards.current && !seenCards.current.has(card.id)}
+                key={card.id}
+                style={styles.card}
+              >
+                <Pressable
+                  disabled={isRemoving(card.id)}
+                  onLongPress={() => removeCard(card.id, card.author)}
+                  style={styles.cardBody(isRemoving(card.id))}
+                >
+                  <GamePhoto
+                    cardId={card.id}
+                    gameId={params.gameId}
+                    hasPhoto={card.hasPhoto}
+                    style={styles.photo}
+                  >
+                    <View style={styles.points}>
+                      <Text style={styles.pointsText}>{card.points}</Text>
+                    </View>
+                  </GamePhoto>
+                  <Text numberOfLines={1} style={styles.cardName}>
+                    {isRemoving(card.id) ? 'Removing…' : card.name}
+                  </Text>
+                  {stats.length > 0 && (
+                    <View style={styles.miniStats}>
+                      {stats.map(({ id, name }) => (
+                        <View key={id} style={styles.miniStat}>
+                          <Text style={styles.miniLabel}>{name.slice(0, 3).toUpperCase()}</Text>
+                          <Text style={styles.miniValue}>{card.values?.[id] ?? '–'}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                </Pressable>
+              </LandingCard>
+            ))}
+            {canAdd && (
+              <Pressable
+                onPress={() => navigation.navigate(RootRoutes.CARD_FORM, { gameId: params.gameId })}
+                style={[styles.card, styles.add]}
+              >
+                <Text style={styles.addPlus}>+</Text>
+                <Text style={styles.addText}>Add card</Text>
+              </Pressable>
+            )}
+          </View>
+          {deck.map(({ id, name }) => {
+            const removal = removalOf(id)
+            return removal?.status === 'error' ? (
+              <Text key={id} style={styles.error}>
+                Could not remove {name}: {removal.message}
+              </Text>
+            ) : null
+          })}
+          {count > 0 && <Text style={styles.hint}>Long-press one of your cards to remove it</Text>}
+        </ScrollView>
+      )}
       <View style={styles.footer}>
         <Pressable
           disabled={!complete}
