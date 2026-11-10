@@ -32,7 +32,10 @@ export type RoundResult = {
 }
 
 // The number a card is compared on for a stat. Cards from games without stats only have `points`
-export function valueOf(card: HandCard | undefined, statId: string | undefined): number {
+export function valueOf(
+  card: Pick<HandCard, 'points' | 'values' | 'overall'> | undefined,
+  statId: string | undefined
+): number {
   if (!card) return 0
   if (!statId || statId === OVERALL_ID) return card.overall ?? card.points
   return card.values?.[statId] ?? 0

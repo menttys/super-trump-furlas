@@ -1,3 +1,5 @@
+import type { HandCard, WorkerGame } from '@/hooks/useWorker'
+import { valueOf } from '@/utils/play'
 import type { PlayableStat } from '@/utils/stats'
 
 // The leader sees their own choice (Overall until they pick); the follower waits for the lead
@@ -71,4 +73,24 @@ export function getPlayStatus(input: PlayStatusInput): { status: string; statusD
     status: `${opponentName} is choosing…`,
     statusDetail: 'No rush. Your pick is saved even if they go offline.'
   }
+}
+
+// The number a card shows: the active stat in games with stats, its points otherwise
+export function statValue(
+  card: Pick<HandCard, 'points' | 'values' | 'overall'>,
+  activeStat: PlayableStat | null
+): number {
+  return activeStat ? valueOf(card, activeStat.id) : card.points
+}
+
+export function getHandLabel(activeStat: PlayableStat | null) {
+  return activeStat
+    ? `Your hand · showing ${activeStat.name}`
+    : 'Your hand · used cards are greyed out'
+}
+
+// A guest checks the code against the host, the same one the host sees for them
+export function getHostCheck(game: WorkerGame) {
+  if (game.hostKey === game.writerKey) return undefined
+  return game.players.find(({ writerKey, confirmed }) => writerKey === game.writerKey && !confirmed)
 }
