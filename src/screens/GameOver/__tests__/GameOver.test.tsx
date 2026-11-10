@@ -87,7 +87,7 @@ describe('GameOver', () => {
     const send = mockWorker({ games: [game] })
     const screen = await render(<GameOver />)
 
-    await fireEvent.press(screen.getByText('Rematch with this deck'))
+    await fireEvent.press(screen.getByLabelText('Rematch with this deck'))
 
     expect(send).toHaveBeenCalledWith(
       expect.objectContaining({

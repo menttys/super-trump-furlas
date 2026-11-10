@@ -4,7 +4,7 @@ import type { StackNavigationProp } from '@react-navigation/stack'
 import { LinearGradient } from 'expo-linear-gradient'
 import { StatusBar } from 'expo-status-bar'
 import { useMemo } from 'react'
-import { Pressable, ScrollView, Text, View } from 'react-native'
+import { Image, Pressable, ScrollView, Text, View } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 
 import { useSaveTemplate } from '@/hooks/useSaveTemplate'
@@ -16,6 +16,12 @@ import { createRef } from '@/utils/ref'
 import { toPlayState } from '@/utils/play'
 
 type Outcome = 'win' | 'loss' | 'draw'
+
+const ICONS = {
+  newGame: require('../../../assets/png/icons/new-game.png'),
+  save: require('../../../assets/png/icons/bookmark.png'),
+  rematch: require('../../../assets/png/icons/rematch.png')
+}
 
 function getOutcome(myScore: number, opponentScore: number): Outcome {
   if (myScore > opponentScore) return 'win'
@@ -117,6 +123,36 @@ export function GameOver() {
         <Text numberOfLines={1} style={styles.gameName}>
           {play.name}
         </Text>
+        <Pressable
+          accessibilityLabel='New game'
+          hitSlop={4}
+          onPress={newGame}
+          style={({ pressed }) => styles.iconButton('outlined', pressed)}
+        >
+          <Image source={ICONS.newGame} style={styles.icon('default')} />
+        </Pressable>
+        {canSave && game ? (
+          <Pressable
+            accessibilityLabel={saved ? 'Deck saved' : 'Save deck for later'}
+            accessibilityState={{ busy: saving, disabled: saving || saved }}
+            disabled={saving || saved}
+            hitSlop={4}
+            onPress={() => save(game.id)}
+            style={({ pressed }) => styles.iconButton(saved ? 'saved' : 'outlined', pressed)}
+          >
+            <Image source={ICONS.save} style={styles.icon(saved ? 'active' : 'default')} />
+          </Pressable>
+        ) : null}
+        {game?.writable && play.me ? (
+          <Pressable
+            accessibilityLabel='Rematch with this deck'
+            hitSlop={4}
+            onPress={rematch}
+            style={({ pressed }) => styles.iconButton('primary', pressed)}
+          >
+            <Image source={ICONS.rematch} style={styles.icon('onPrimary')} />
+          </Pressable>
+        ) : null}
       </View>
 
       <View style={styles.hero}>
@@ -146,74 +182,47 @@ export function GameOver() {
             <Text numberOfLines={1} style={styles.rowName}>
               {mine?.name ?? '?'}
             </Text>
-            <Text style={styles.rowPoints(outcome === 'win' ? 'me' : 'none')}>
+            <Text style={styles.rowPoints(outcome === 'win' ? 'win' : 'none')}>
               {mine ? myValue : '–'}
             </Text>
             <Text style={styles.rowVs}>vs</Text>
             <Text numberOfLines={1} style={[styles.rowName, styles.rowTheirName]}>
               {theirs?.name ?? opponentName}
             </Text>
-            <Text style={styles.rowPoints(outcome === 'loss' ? 'them' : 'none')}>
+            <Text style={styles.rowPoints(outcome === 'loss' ? 'loss' : 'none')}>
               {theirs ? theirValue : '–'}
             </Text>
           </View>
         ))}
       </ScrollView>
-
-      <View style={styles.actions}>
-        {game?.writable && play.me ? (
-          <Pressable onPress={rematch} style={({ pressed }) => styles.primary(pressed)}>
-            <Text style={styles.primaryText}>Rematch with this deck</Text>
-          </Pressable>
-        ) : null}
-        {canSave && game ? (
-          <Pressable
-            disabled={saving || saved}
-            onPress={() => save(game.id)}
-            style={styles.outlined}
-          >
-            <Text style={styles.outlinedText}>
-              {saved ? 'Deck saved ✓' : saving ? 'Saving…' : 'Save deck for later'}
-            </Text>
-          </Pressable>
-        ) : null}
-        <Pressable onPress={newGame} style={styles.outlined}>
-          <Text style={styles.outlinedText}>New game</Text>
-        </Pressable>
-      </View>
     </LinearGradient>
   )
 }
 
 const styles = StyleSheet.create((theme, rt) => ({
-  actions: {
-    gap: theme.spacing.xs
-  },
-  primary: (pressed: boolean) => ({
+  iconButton: (variant: 'outlined' | 'saved' | 'primary', pressed: boolean) => ({
     alignItems: 'center',
     justifyContent: 'center',
-    height: theme.sizes.button,
-    borderRadius: theme.radii.lg,
-    backgroundColor: pressed ? theme.colors.primaryActive : theme.colors.primary
+    width: theme.sizes.touchTarget,
+    height: theme.sizes.touchTarget,
+    borderRadius: theme.radii.md,
+    borderWidth: variant === 'primary' ? 0 : theme.borderWidths.sm,
+    borderColor: variant === 'saved' ? theme.colors.primary : theme.colors.borderStrong,
+    backgroundColor: {
+      outlined: pressed ? theme.colors.surfaceRaised : theme.colors.surface,
+      saved: theme.colors.primarySoft,
+      primary: pressed ? theme.colors.primaryActive : theme.colors.primary
+    }[variant]
   }),
-  primaryText: {
-    color: theme.colors.onPrimary,
-    fontSize: theme.fontSizes.md,
-    fontWeight: theme.fontWeights.bold
-  },
-  outlined: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: theme.sizes.button,
-    borderWidth: theme.borderWidths.sm,
-    borderColor: theme.colors.borderStrong,
-    borderRadius: theme.radii.lg
-  },
-  outlinedText: {
-    color: theme.colors.text,
-    fontSize: theme.fontSizes.md,
-    fontWeight: theme.fontWeights.semibold
-  },
+  icon: (tone: 'default' | 'active' | 'onPrimary') => ({
+    width: 22,
+    height: 22,
+    tintColor: {
+      default: theme.colors.text,
+      active: theme.colors.primary,
+      onPrimary: theme.colors.onPrimary
+    }[tone]
+  }),
   rowRoundBox: {
     minWidth: 56
   },
@@ -235,8 +244,7 @@ const styles = StyleSheet.create((theme, rt) => ({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: theme.spacing.md
+    gap: theme.spacing.xs
   },
   back: {
     color: theme.colors.text,
@@ -244,9 +252,10 @@ const styles = StyleSheet.create((theme, rt) => ({
   },
   gameName: {
     flex: 1,
-    textAlign: 'right',
-    color: theme.colors.textMuted,
-    fontSize: theme.fontSizes.sm
+    marginLeft: theme.spacing.xs,
+    color: theme.colors.text,
+    fontSize: theme.fontSizes.md,
+    fontWeight: theme.fontWeights.semibold
   },
   hero: {
     alignItems: 'center',
@@ -258,7 +267,9 @@ const styles = StyleSheet.create((theme, rt) => ({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: theme.radii.pill,
-    backgroundColor: result === 'loss' ? theme.colors.loss : theme.colors.win
+    backgroundColor: { win: theme.colors.win, loss: theme.colors.loss, draw: theme.colors.points }[
+      result
+    ]
   }),
   badgeRing: {
     width: 52,
@@ -291,16 +302,24 @@ const styles = StyleSheet.create((theme, rt) => ({
   rounds: {
     gap: theme.spacing.xs
   },
-  row: (outcome: 'win' | 'loss' | 'draw') => ({
+  row: (outcome: Outcome) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: theme.spacing.xs,
     paddingHorizontal: theme.spacing.sm,
     paddingVertical: theme.spacing.sm,
     borderWidth: theme.borderWidths.sm,
-    borderColor: outcome === 'win' ? 'rgba(245, 196, 81, 0.4)' : theme.colors.border,
+    borderColor: {
+      win: theme.colors.winBorder,
+      loss: theme.colors.lossBorder,
+      draw: theme.colors.drawBorder
+    }[outcome],
     borderRadius: theme.radii.lg,
-    backgroundColor: theme.colors.surface
+    backgroundColor: {
+      win: theme.colors.winSoft,
+      loss: theme.colors.lossSoft,
+      draw: theme.colors.drawSoft
+    }[outcome]
   }),
   rowRound: {
     width: 26,
@@ -321,28 +340,15 @@ const styles = StyleSheet.create((theme, rt) => ({
     color: theme.colors.textMuted,
     fontSize: theme.fontSizes.xs
   },
-  rowPoints: (winner: 'me' | 'them' | 'none') => ({
+  rowPoints: (winner: 'win' | 'loss' | 'none') => ({
     minWidth: 28,
     textAlign: 'right',
     color: {
-      me: theme.colors.points,
-      them: theme.colors.opponent,
+      win: theme.colors.win,
+      loss: theme.colors.loss,
       none: theme.colors.textSecondary
     }[winner],
     fontSize: theme.fontSizes.md,
     fontWeight: theme.fontWeights.semibold
-  }),
-  secondary: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: theme.sizes.button,
-    borderWidth: theme.borderWidths.sm,
-    borderColor: theme.colors.borderStrong,
-    borderRadius: theme.radii.lg
-  },
-  secondaryText: {
-    color: theme.colors.text,
-    fontSize: theme.fontSizes.md,
-    fontWeight: theme.fontWeights.semibold
-  }
+  })
 }))
