@@ -91,6 +91,7 @@ export function GameOver() {
       name: play.name,
       playerName: play.me,
       stats: play.stats,
+      sourceGameId: game.id,
       deck: toDeck(game.entries)
         .filter(({ author }) => author === game.writerKey)
         .map(({ author: _author, ...card }) => card)

@@ -80,7 +80,7 @@ tarballs or replacing the specs.
   updates; release sends `'true'`. The value is a **string**, and any string other than
   `'false'` enables updates
 - Pipe frames are JSON objects with a `type`, framed by `FramedStream` on both ends.
-  App → worker: `createGame` (optional `cards` become the host's `hand:` record, optional `stats` (1–4 `{ id, name, lowerWins }`, stored in the `game` record) are the card stats, optional `deck` (cards written as `card:<id>` records authored by the new vault, for a rematch), optional
+  App → worker: `createGame` (optional `cards` become the host's `hand:` record, optional `stats` (1–4 `{ id, name, lowerWins }`, stored in the `game` record) are the card stats, optional `deck` (cards written as `card:<id>` records authored by the new vault, for a rematch; with `sourceGameId` each card's photo is copied from that game's record), optional
   `role` `'player'` | `'viewer'` makes the invite read-only for a viewer, optional `templateId` seeds every card of a saved deck, photos included, and marks the `game` record `deckLocked: true` so the guest creates no cards), `listTemplates` / `saveTemplate {gameId}` / `deleteTemplate {templateId}` (saved decks are device-local files in `<storage>/templates/`, pushed as `{ type: 'templates', templates }`), `createInvite`
   (`ref`, `gameId`, `role`: replaces the open invite with one for that role), `join`, `add`,
   `remove`, `getFile` (the last three take a `gameId`; `add` and `remove` take an optional `ref`),

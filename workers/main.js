@@ -342,7 +342,8 @@ function deleteTemplate(id) {
   pushTemplates()
 }
 
-async function createGame({ ref, name, playerName, cards, deck, stats, role, templateId }) {
+async function createGame(message) {
+  const { ref, name, playerName, cards, deck, sourceGameId, stats, role, templateId } = message
   const template = templateId ? readTemplate(templateId) : null
   if (templateId && !template) throw new Error('Unknown saved deck')
   const dirname = `game-${Date.now()}`
@@ -363,9 +364,16 @@ async function createGame({ ref, name, playerName, cards, deck, stats, role, tem
         ...(template ? { deckLocked: true } : {})
       })
     )
-    // A rematch carries over the host's own cards, now authored by this vault's writer
-    for (const card of Array.isArray(deck) ? deck : []) {
-      await pass.add(`card:${card.id}`, JSON.stringify({ ...card, author: hex(pass.writerKey) }))
+    // A rematch carries over the host's own cards, now authored by this vault's writer. Their
+    // photos live on the old vault's records, so they are copied over from there
+    const source = sourceGameId ? games.get(sourceGameId)?.pass : null
+    for (const { hasPhoto, ...card } of Array.isArray(deck) ? deck : []) {
+      const file = hasPhoto ? (await source?.get(`${CARD_PREFIX}${card.id}`))?.file : undefined
+      await pass.add(
+        `${CARD_PREFIX}${card.id}`,
+        JSON.stringify({ ...card, author: hex(pass.writerKey) }),
+        file ?? undefined
+      )
     }
     for (const { hasPhoto, ...card } of template?.cards ?? []) {
       let file

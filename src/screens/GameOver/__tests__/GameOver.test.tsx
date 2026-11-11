@@ -95,6 +95,7 @@ describe('GameOver', () => {
         name: 'Derby',
         playerName: 'Ann',
         stats,
+        sourceGameId: 'game-1',
         deck: [expect.objectContaining({ id: 'mine' })]
       })
     )

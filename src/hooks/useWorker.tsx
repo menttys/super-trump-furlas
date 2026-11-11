@@ -80,6 +80,8 @@ export type WorkerRequest =
       cards?: HandCard[]
       stats?: StatDef[]
       deck?: HandCard[]
+      // The game a rematch `deck` comes from, so the worker can copy the card photos
+      sourceGameId?: string
       role?: InviteRole
       // Starts the game from a saved deck: all cards are seeded and the guest adds none
       templateId?: string
