@@ -5,10 +5,10 @@
 > Only non-obvious, code-verified facts — the code is the reference for everything else.
 > Index: [AGENTS.md](../AGENTS.md).
 
-This template has **two release channels sharing one version sequence**: native builds
+This app has **two release channels sharing one version sequence**: native builds
 that go through the App Store and Play Store, and OTA payloads that replace only the
 JavaScript bundle. `package.json#version` is the single source of truth for both, and
-the rules for keeping them ordered are in [README](../README.md#version-management).
+the rules for keeping them ordered are in [README](../README.md#updates-and-releases).
 
 - `app.config.js` **fully replaces** `app.json` for Expo — `@expo/config` returns only
   the dynamic config when one exists, so `app.json` reaches Expo solely through the
@@ -38,11 +38,9 @@ the rules for keeping them ordered are in [README](../README.md#version-manageme
   `dist` is **also Expo's default `expo export --output-dir`**, which is why `.gitignore`
   lists it twice (lines 11 and 15). Never run `expo export` here without
   `--output-dir`, and treat `dist/` as disposable: a stale one holds an old
-  `package.json` version and an old `pear.json` (the checked-out tree currently has one
-  with `minVer: 1.0.2` from before the key was corrected).
+  `package.json` version and an old `pear.json`.
 - `pear.json` is copied into the drive verbatim. It currently carries only
-  `updates.minver`; if a `multisig` block is added for production signing (as in
-  hello-pear-electron), that block ships inside every OTA payload too.
+  `updates.minver`; if a `multisig` block is added for production signing, that block ships inside every OTA payload too.
 - Native code, native dependencies and the config plugin **cannot ship over OTA**. Any
   change to `ios/`, `android/`, `app.json`'s plugins, or a dependency with native code
   requires a prebuild and a store release — and, if older clients must not take the new
@@ -54,11 +52,9 @@ the rules for keeping them ordered are in [README](../README.md#version-manageme
   but a **stale** generated folder from an older plugin version keeps its old native boot
   code until it is regenerated. When update behavior looks wrong on device, confirm the
   native side is current before debugging JavaScript.
-- CI (`.github/workflows/ci.yaml`) runs `npm run lint` on Ubuntu and `npm test` on a
-  Bare base image — but both jobs install first, and `npm install` currently fails with
-  `ENOENT` on the missing `hello-pear-worker` tarball, so CI is red regardless of the
-  code. It does **not** build the app, run prebuild, or exercise the worker
-  bundle — `npm test` is `prettier . --check && lunte`, and there are no unit tests.
+- CI (`.github/workflows/ci.yaml`) installs dependencies, then runs `npm run lint` on Ubuntu
+  and `npm test` on a Bare base image. `npm test` is `prettier . --check && lunte && jest`.
+  It does **not** build the app, run prebuild, or exercise the worker bundle.
   Prettier picks up `.gitignore` by default, which is why the 2 MB generated
   `src/worker.bundle.js` is not format-checked.
 - `.github/workflows/publish.yml` publishes to npm on any `v*` tag — the tag shape
@@ -66,5 +62,5 @@ the rules for keeping them ordered are in [README](../README.md#version-manageme
   failing release job rather than a publish. Do not tag unless that is deliberate.
 - The shared deployment flow (`pear touch` → `pear stage` → `pear provision` →
   `pear multisig`) is documented in [Pear Docs](https://docs.pears.com/how-to/operate-an-app/manual-deployment/deployment/).
-  [README](../README.md#deployments) links to it and keeps the mobile OTA payload and
+  [README](../README.md#updates-and-releases) links to it and keeps the mobile OTA payload and
   versioning guidance. Deployment is never an agent's call.

@@ -140,7 +140,7 @@ The worker sends the full state after every change, so the app can't drift out o
 
 ## Running it
 
-Built with [Expo][expo] SDK 55 from the [`hello-pear-react-native`][hello-pear-react-native] template. You need Node 20.19.4 or later, plus Xcode 26.2+ for iOS or Android API 29+.
+Built with [Expo][expo] SDK 55. The peer-to-peer and update setup started from the [`hello-pear-react-native`][hello-pear-react-native] template. You need Node 20.19.4 or later, plus Xcode 26.2+ for iOS or Android API 29+.
 
 ```sh
 npm install
@@ -156,7 +156,7 @@ npm test              # prettier, lint and jest
 
 ## Updates and releases
 
-The app updates itself peer to peer, using the template's update flow. When an update arrives, Home shows **Apply update**. Updates only apply in release builds (`npm run production:ios` or `npm run production:android`).
+The app updates itself peer to peer, using Pear's OTA update flow. When an update arrives, Home shows **Apply update**. Updates only apply in release builds (`npm run production:ios` or `npm run production:android`).
 
 To release:
 
@@ -180,7 +180,7 @@ See the [Pear deployment docs][pear-deployments] for multisig and release lines.
 
 ## License
 
-Apache-2.0
+Apache-2.0. Based on `hello-pear-react-native` by Holepunch Inc, which is also Apache-2.0. See [NOTICE](NOTICE).
 
 [autopass]: https://github.com/holepunchto/autopass
 [expo]: https://docs.expo.dev

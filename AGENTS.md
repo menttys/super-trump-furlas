@@ -1,11 +1,10 @@
 # AGENTS.md
 
-Holepunch's boilerplate for Expo/React Native mobile apps with **peer-to-peer OTA
-updates** (no update server). The demo UI is trivial on purpose: the plumbing is the
-product and forks build their app on top of it. Unlike the desktop siblings, an OTA
-here replaces the **JavaScript bundle** the app boots from — native code still ships
-through the App Store and Play Store, so this template carries a second version gate
-(`pear.json` `updates.minver`) that the desktop templates do not need.
+Two-player Top Trumps game for Expo / React Native, with **no server**. Each game is an
+Autopass vault synced peer to peer over Hyperswarm. The app also ships **peer-to-peer OTA
+updates** (no update server): an OTA replaces the **JavaScript bundle** the app boots from,
+while native code still ships through the App Store and Play Store. That is why there is a
+second version gate (`pear.json` `updates.minver`).
 
 Stack: Expo SDK 55 (React Native 0.83, React 19, TypeScript), `react-native-bare-kit`
 (Bare worklet), `pear-mobile` (dual export: RN side starts the worklet, Bare side owns
@@ -50,22 +49,11 @@ to a package the worker pulls in, re-run `npm run bundle:bare`** or the app keep
 running the previous worker. A stale bundle fails silently — the app boots and the UI
 looks normal.
 
-The committed `package.json#upgrade` is the placeholder `pear://<YOUR_KEY_HERE>`, and
-it does not survive a boot: `PearRuntimeUpdater`'s constructor calls
-`link.parse(opts.upgrade)` unconditionally — it records the `updates` flag but never
-lets it gate the parse — so the placeholder throws `ERR_INVALID_URL` and kills the
-worklet at startup **even in development, where this template disables updates**. React Native never
-learns the worker died — the UI renders `v<version>` and simply nothing else ever
-arrives. A working dev run needs a real link from `pear touch` in `package.json`.
-
-**`npm install` does not currently work from a clean state.** `hello-pear-worker`,
-`pear-mobile` and `pear-runtime-react-native` resolve from
-`file:../<repo>/<name>-<version>.tgz` build outputs of sibling repos, and
-`hello-pear-worker-1.0.0.tgz` does not exist even locally — the install ends in
-`ENOENT`. Both CI jobs install before they lint, so CI is red on every push until these
-become published semver ranges. An existing `node_modules/` keeps working: **do not
-delete it**, and do not run anything that reinstalls, without first restoring the
-tarballs or replacing the specs.
+`package.json#upgrade` must be a real `pear://` drive link (create one with `pear touch`).
+`PearRuntimeUpdater`'s constructor calls `link.parse(opts.upgrade)` unconditionally, so an
+invalid value throws `ERR_INVALID_URL` and kills the worklet at startup **even in
+development**. React Native never learns the worker died: the UI renders `v<version>` and
+nothing else arrives. `npm run check:upgrade` (also run by `npm run ios` / `android`) checks it.
 
 ## Contracts: editing one side breaks the other, often silently
 

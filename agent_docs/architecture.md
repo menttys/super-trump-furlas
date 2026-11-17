@@ -31,7 +31,7 @@ facts.
   `react-native-b4a` is not installed. `FramedStream` itself needs no mobile variant: it
   only depends on `streamx` and `b4a`, and the BareKit IPC object already is a `streamx`
   Duplex.
-- `workers/main.js` holds the worker body in-project (copied from `hello-pear-worker`),
+- `workers/main.js` holds the worker body in-project,
   so its dependencies are this repo's dependencies and it requires `pear-mobile` directly.
 - **One vault per game.** An Autopass invite grants a whole vault, so a game is only
   private if it has its own. Creating or joining a game uses a new `app-storage/game-<time>`

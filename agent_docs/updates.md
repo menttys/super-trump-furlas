@@ -21,7 +21,7 @@ step is the one that decides what runs, and it is not JavaScript.
   **No downgrade path**; a rollback must be re-staged under a higher version.
 - When the drive version equals the running version, the updater eagerly downloads the
   payload once (`_prefetchLatest`) so a later update applies faster. This is not a bug.
-- Events the template does not use: `update-scheduled`, `updating-progress`
+- Events the app does not use: `update-scheduled`, `updating-progress`
   and `updating-delta`. The updater's `error` is forwarded to the app as an `error` frame.
 
 ## The minver gate — one real break, one already fixed
@@ -79,7 +79,7 @@ needs at least native version X."
   version naturally supersedes it.
 - The comparators implement **full SemVer precedence, including prerelease ordering**
   (`1.0.0-alpha < 1.0.0`), and reject non-SemVer strings by returning "not newer".
-  Earlier template versions ignored prerelease; do not repeat that claim.
+  Earlier pear-mobile versions ignored prerelease ordering; do not repeat that claim.
 - Paths line up because `bare-storage`'s `persistent()` returns exactly what the native
   code reads: `NSApplicationSupportDirectory` on iOS and `/data/user/0/<pkg>/files`
   (`context.filesDir`) on Android.
