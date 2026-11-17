@@ -57,9 +57,6 @@ the rules for keeping them ordered are in [README](../README.md#updates-and-rele
   It does **not** build the app, run prebuild, or exercise the worker bundle.
   Prettier picks up `.gitignore` by default, which is why the 2 MB generated
   `src/worker.bundle.js` is not format-checked.
-- `.github/workflows/publish.yml` publishes to npm on any `v*` tag — the tag shape
-  `npm version` creates. This package is `private: true`, so such a tag produces a
-  failing release job rather than a publish. Do not tag unless that is deliberate.
 - The shared deployment flow (`pear touch` → `pear stage` → `pear provision` →
   `pear multisig`) is documented in [Pear Docs](https://docs.pears.com/how-to/operate-an-app/manual-deployment/deployment/).
   [README](../README.md#updates-and-releases) links to it and keeps the mobile OTA payload and
